@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Webcam Publisher - LiveKit</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- LiveKit Client SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.6.0/dist/livekit-client.umd.js"></script>
+
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+        background: #1a1a1a;
+        color: white;
+      }
+
+      .publisher-ui {
+        background: rgba(0, 0, 0, 0.8);
+        padding: 20px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+      }
+
+      .status-indicator {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 8px;
+        background: #ff4444;
+      }
+
+      .status-indicator.connected {
+        background: #44ff44;
+      }
+
+      .control-button {
+        background: #007acc;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        margin: 5px;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      .control-button:hover {
+        background: #0056b3;
+      }
+
+      .control-button:disabled {
+        background: #666;
+        cursor: not-allowed;
+      }
+
+      .connection-form {
+        margin-bottom: 20px;
+      }
+
+      .connection-form input,
+      .connection-form select {
+        width: 100%;
+        padding: 8px;
+        margin: 5px 0;
+        border: 1px solid #555;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+      }
+
+      .connection-form input::placeholder {
+        color: #aaa;
+      }
+
+      .video-container {
+        position: relative;
+        margin: 20px 0;
+      }
+
+      #localVideo {
+        width: 100%;
+        max-width: 640px;
+        height: auto;
+        border-radius: 8px;
+        background: #000;
+      }
+
+      .stats-display {
+        font-family: monospace;
+        font-size: 12px;
+        color: #00ff88;
+        margin-top: 10px;
+        background: rgba(0, 0, 0, 0.5);
+        padding: 10px;
+        border-radius: 5px;
+      }
+
+      .quality-controls {
+        display: flex;
+        gap: 10px;
+        margin: 10px 0;
+        flex-wrap: wrap;
+      }
+
+      .quality-controls label {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="publisher-ui">
+      <h2>📹 Webcam Publisher</h2>
+
+      <div class="connection-form">
+        <input
+          type="text"
+          id="serverUrl"
+          placeholder="LiveKit Server URL (wss://...)"
+          value="wss://localhost:7880"
+        />
+        <input
+          type="text"
+          id="roomName"
+          placeholder="Room Name"
+          value="livestream"
+        />
+        <input
+          type="text"
+          id="publisherName"
+          placeholder="Publisher Name"
+          value="webcam-host"
+        />
+      </div>
+
+      <div class="quality-controls">
+        <label>
+          Resolution:
+          <select id="resolution">
+            <option value="320x240">320x240</option>
+            <option value="640x480">640x480</option>
+            <option value="1280x720" selected>1280x720 (HD)</option>
+            <option value="1920x1080">1920x1080 (FHD)</option>
+          </select>
+        </label>
+
+        <label>
+          Frame Rate:
+          <select id="frameRate">
+            <option value="15">15 FPS</option>
+            <option value="30" selected>30 FPS</option>
+            <option value="60">60 FPS</option>
+          </select>
+        </label>
+
+        <label>
+          Camera:
+          <select id="cameraSelect">
+            <option value="">Loading cameras...</option>
+          </select>
+        </label>
+      </div>
+
+      <div>
+        <span class="status-indicator" id="connectionStatus"></span>
+        <span id="connectionText">Disconnected</span>
+      </div>
+
+      <div>
+        <span class="status-indicator" id="cameraStatus"></span>
+        <span id="cameraText">No Camera</span>
+      </div>
+
+      <div>
+        <button
+          class="control-button"
+          id="startCameraBtn"
+          onclick="startCamera()"
+        >
+          Start Camera
+        </button>
+        <button
+          class="control-button"
+          id="connectBtn"
+          onclick="toggleConnection()"
+        >
+          Connect & Publish
+        </button>
+      </div>
+
+      <div class="stats-display" id="statsDisplay">
+        Bitrate: -- kbps | FPS: -- | Resolution: --
+      </div>
+    </div>
+
+    <div class="video-container">
+      <video id="localVideo" autoplay playsinline muted></video>
+    </div>
+
+    <script>
+      class WebcamPublisher {
+        constructor() {
+          this.room = null;
+          this.connected = false;
+          this.localTrack = null;
+          this.cameraStream = null;
+          this.stats = {
+            bitrate: 0,
+            fps: 0,
+            resolution: '',
+            packetsLost: 0,
+          };
+
+          this.init();
+        }
+
+        init() {
+          console.log('📹 Initializing Webcam Publisher');
+
+          this.elements = {
+            connectBtn: document.getElementById('connectBtn'),
+            startCameraBtn: document.getElementById('startCameraBtn'),
+            connectionStatus: document.getElementById('connectionStatus'),
+            connectionText: document.getElementById('connectionText'),
+            cameraStatus: document.getElementById('cameraStatus'),
+            cameraText: document.getElementById('cameraText'),
+            statsDisplay: document.getElementById('statsDisplay'),
+            serverUrl: document.getElementById('serverUrl'),
+            roomName: document.getElementById('roomName'),
+            publisherName: document.getElementById('publisherName'),
+            resolution: document.getElementById('resolution'),
+            frameRate: document.getElementById('frameRate'),
+            cameraSelect: document.getElementById('cameraSelect'),
+            localVideo: document.getElementById('localVideo'),
+          };
+
+          this.loadCameraDevices();
+          this.loadSettings();
+        }
+
+        async loadCameraDevices() {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cameras = devices.filter(
+              (device) => device.kind === 'videoinput',
+            );
+
+            this.elements.cameraSelect.innerHTML = '';
+
+            if (cameras.length === 0) {
+              this.elements.cameraSelect.innerHTML =
+                '<option value="">No cameras found</option>';
+              return;
+            }
+
+            cameras.forEach((camera, index) => {
+              const option = document.createElement('option');
+              option.value = camera.deviceId;
+              option.textContent = camera.label || `Camera ${index + 1}`;
+              this.elements.cameraSelect.appendChild(option);
+            });
+
+            console.log(`📷 Found ${cameras.length} camera(s)`);
+          } catch (error) {
+            console.error('Failed to load camera devices:', error);
+            this.elements.cameraSelect.innerHTML =
+              '<option value="">Error loading cameras</option>';
+          }
+        }
+
+        async startCamera() {
+          try {
+            const deviceId = this.elements.cameraSelect.value;
+            const resolution = this.elements.resolution.value.split('x');
+            const frameRate = parseInt(this.elements.frameRate.value);
+
+            const constraints = {
+              video: {
+                width: { ideal: parseInt(resolution[0]) },
+                height: { ideal: parseInt(resolution[1]) },
+                frameRate: { ideal: frameRate },
+              },
+            };
+
+            if (deviceId) {
+              constraints.video.deviceId = { exact: deviceId };
+            }
+
+            console.log('📹 Starting camera with constraints:', constraints);
+
+            // Stop existing stream
+            if (this.cameraStream) {
+              this.cameraStream.getTracks().forEach((track) => track.stop());
+            }
+
+            this.cameraStream = await navigator.mediaDevices.getUserMedia(
+              constraints,
+            );
+            this.elements.localVideo.srcObject = this.cameraStream;
+
+            // Update status
+            this.updateCameraStatus(
+              true,
+              `Camera: ${resolution[0]}x${resolution[1]} @ ${frameRate}fps`,
+            );
+            this.elements.startCameraBtn.textContent = 'Restart Camera';
+
+            // Update stats
+            const videoTrack = this.cameraStream.getVideoTracks()[0];
+            const settings = videoTrack.getSettings();
+            this.stats.resolution = `${settings.width}x${settings.height}`;
+            this.stats.fps = settings.frameRate || frameRate;
+
+            this.updateStatsDisplay();
+
+            console.log('✅ Camera started successfully');
+          } catch (error) {
+            console.error('❌ Failed to start camera:', error);
+            this.updateCameraStatus(false, `Camera Error: ${error.message}`);
+            alert(`Failed to start camera: ${error.message}`);
+          }
+        }
+
+        async toggleConnection() {
+          if (this.connected) {
+            await this.disconnect();
+          } else {
+            await this.connect();
+          }
+        }
+
+        async connect() {
+          try {
+            if (!this.cameraStream) {
+              alert('Please start the camera first');
+              return;
+            }
+
+            const serverUrl = this.elements.serverUrl.value;
+            const roomName = this.elements.roomName.value;
+            const publisherName = this.elements.publisherName.value;
+
+            if (!serverUrl || !roomName || !publisherName) {
+              alert('Please fill in all connection fields');
+              return;
+            }
+
+            console.log('🔗 Connecting to LiveKit...', {
+              serverUrl,
+              roomName,
+              publisherName,
+            });
+
+            // Update UI
+            this.elements.connectBtn.disabled = true;
+            this.elements.connectBtn.textContent = 'Connecting...';
+            this.updateConnectionStatus(false, 'Connecting...');
+
+            // Get token
+            const token = await this.getToken(publisherName, roomName);
+
+            // Create room
+            this.room = new LiveKitClient.Room({
+              adaptiveStream: true,
+              dynacast: true,
+              videoCaptureDefaults: {
+                resolution: LiveKitClient.VideoPresets.h720.resolution,
+                frameRate: 30,
+              },
+            });
+
+            // Setup event listeners
+            this.setupRoomEventListeners();
+
+            // Connect
+            await this.room.connect(serverUrl, token);
+
+            // Publish camera track
+            const videoTrack = this.cameraStream.getVideoTracks()[0];
+            this.localTrack = await LiveKitClient.createLocalVideoTrack(
+              videoTrack,
+            );
+
+            await this.room.localParticipant.publishTrack(this.localTrack, {
+              source: LiveKitClient.Track.Source.Camera,
+              simulcast: true,
+              videoCodec: 'h264',
+            });
+
+            this.connected = true;
+            this.updateConnectionStatus(true, 'Connected & Publishing');
+            this.elements.connectBtn.textContent = 'Disconnect';
+            this.elements.connectBtn.disabled = false;
+
+            // Start stats monitoring
+            this.startStatsMonitoring();
+
+            // Save settings
+            this.saveSettings();
+
+            console.log('✅ Connected and publishing video');
+          } catch (error) {
+            console.error('❌ Failed to connect:', error);
+            this.updateConnectionStatus(false, `Error: ${error.message}`);
+            this.elements.connectBtn.textContent = 'Connect & Publish';
+            this.elements.connectBtn.disabled = false;
+          }
+        }
+
+        async disconnect() {
+          try {
+            console.log('🔌 Disconnecting...');
+
+            if (this.statsInterval) {
+              clearInterval(this.statsInterval);
+            }
+
+            if (this.room) {
+              await this.room.disconnect();
+              this.room = null;
+            }
+
+            this.connected = false;
+            this.localTrack = null;
+
+            this.updateConnectionStatus(false, 'Disconnected');
+            this.elements.connectBtn.textContent = 'Connect & Publish';
+            this.elements.connectBtn.disabled = false;
+
+            console.log('✅ Disconnected');
+          } catch (error) {
+            console.error('❌ Error disconnecting:', error);
+          }
+        }
+
+        setupRoomEventListeners() {
+          this.room.on('participantConnected', (participant) => {
+            console.log('👤 Participant connected:', participant.identity);
+          });
+
+          this.room.on('participantDisconnected', (participant) => {
+            console.log('👤 Participant disconnected:', participant.identity);
+          });
+
+          this.room.on('disconnected', (reason) => {
+            console.log('🔌 Room disconnected:', reason);
+            this.connected = false;
+            this.updateConnectionStatus(false, `Disconnected: ${reason}`);
+          });
+        }
+
+        async getToken(identity, room) {
+          try {
+            const response = await fetch('/api/livekit/token', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ identity, room }),
+            });
+
+            if (!response.ok) {
+              throw new Error(`Token request failed: ${response.status}`);
+            }
+
+            const data = await response.json();
+            return data.token;
+          } catch (error) {
+            console.error('❌ Token generation failed:', error);
+            throw new Error(
+              'Token generation not implemented. Please implement /api/livekit/token endpoint.',
+            );
+          }
+        }
+
+        startStatsMonitoring() {
+          if (this.statsInterval) {
+            clearInterval(this.statsInterval);
+          }
+
+          this.statsInterval = setInterval(async () => {
+            if (this.room && this.localTrack) {
+              try {
+                const stats = await this.room.engine.getStats();
+                this.updateStats(stats);
+              } catch (error) {
+                console.warn('Stats monitoring error:', error);
+              }
+            }
+          }, 1000);
+        }
+
+        updateStats(stats) {
+          stats.forEach((report) => {
+            if (
+              report.type === 'outbound-rtp' &&
+              report.mediaType === 'video'
+            ) {
+              this.stats.bitrate =
+                Math.round((report.bytesSent * 8) / 1000) || 0;
+              this.stats.fps = report.framesPerSecond || 0;
+              this.stats.packetsLost = report.packetsLost || 0;
+            }
+          });
+
+          this.updateStatsDisplay();
+        }
+
+        updateStatsDisplay() {
+          this.elements.statsDisplay.textContent =
+            `Bitrate: ${this.stats.bitrate} kbps | ` +
+            `FPS: ${this.stats.fps} | ` +
+            `Resolution: ${this.stats.resolution}`;
+        }
+
+        updateConnectionStatus(connected, text) {
+          this.elements.connectionStatus.className = `status-indicator ${
+            connected ? 'connected' : ''
+          }`;
+          this.elements.connectionText.textContent = text;
+        }
+
+        updateCameraStatus(active, text) {
+          this.elements.cameraStatus.className = `status-indicator ${
+            active ? 'connected' : ''
+          }`;
+          this.elements.cameraText.textContent = text;
+        }
+
+        saveSettings() {
+          const settings = {
+            serverUrl: this.elements.serverUrl.value,
+            roomName: this.elements.roomName.value,
+            publisherName: this.elements.publisherName.value,
+          };
+          localStorage.setItem(
+            'webcamPublisherSettings',
+            JSON.stringify(settings),
+          );
+        }
+
+        loadSettings() {
+          try {
+            const settings = JSON.parse(
+              localStorage.getItem('webcamPublisherSettings') || '{}',
+            );
+            if (settings.serverUrl)
+              this.elements.serverUrl.value = settings.serverUrl;
+            if (settings.roomName)
+              this.elements.roomName.value = settings.roomName;
+            if (settings.publisherName)
+              this.elements.publisherName.value = settings.publisherName;
+          } catch (error) {
+            console.warn('Failed to load settings:', error);
+          }
+        }
+      }
+
+      // Global functions
+      window.startCamera = function () {
+        if (window.publisher) {
+          window.publisher.startCamera();
+        }
+      };
+
+      window.toggleConnection = function () {
+        if (window.publisher) {
+          window.publisher.toggleConnection();
+        }
+      };
+
+      // Initialize
+      window.publisher = new WebcamPublisher();
+    </script>
+  </body>
+</html>

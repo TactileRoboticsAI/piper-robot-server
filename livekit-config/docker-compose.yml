@@ -1,0 +1,102 @@
+version: '3.8'
+
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: livekit-server
+    ports:
+      - '7880:7880' # WebSocket/HTTP
+      - '7881:7881' # WebRTC/TCP
+      - '3478:3478/udp' # TURN UDP
+      - '443:443' # HTTPS/TURN-TLS
+      - '60000-60100:60000-60100/udp' # RTP range (narrowed to avoid conflicts)
+    volumes:
+      - ./livekit.yaml:/livekit.yaml:ro
+      - ./certs:/certs:ro # TLS certificates
+    environment:
+      - LIVEKIT_CONFIG=/livekit.yaml
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-secret}
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - livekit-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: livekit-redis
+    ports:
+      - '16379:6379' # Changed host port to avoid conflict
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    networks:
+      - livekit-net
+
+  # Commenting out Caddy service (optional)
+  #  caddy:
+  #    image: caddy:2-alpine
+  #    container_name: livekit-caddy
+  #    profiles: ["caddy"]
+  #    ports:
+  #      - "8080:80"
+  #      - "4443:443"
+  #    volumes:
+  #      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #      - caddy-data:/data
+  #      - caddy-config:/config
+  #    environment:
+  #      - DOMAIN=${DOMAIN:-localhost}
+  #    restart: unless-stopped
+  #    networks:
+  #      - livekit-net
+
+  # Optional: Prometheus for monitoring
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: livekit-prometheus
+    ports:
+      - '9090:9090'
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    restart: unless-stopped
+    networks:
+      - livekit-net
+
+  # Optional: Grafana for visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: livekit-grafana
+    ports:
+      - '3000:3000'
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    restart: unless-stopped
+    networks:
+      - livekit-net
+
+volumes:
+  redis-data:
+  #  caddy-data:
+  #  caddy-config:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  livekit-net:
+    driver: bridge

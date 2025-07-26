@@ -1,0 +1,182 @@
+# LiveKit Server Configuration
+# Optimized for low-latency VR streaming
+
+port: 7880
+bind_addresses:
+  - ''
+
+# API Keys (override with environment variables)
+keys:
+  devkey: secret
+
+# Redis for clustering and state management
+redis:
+  address: redis:6379
+  db: 0
+
+# RTC Configuration for WebRTC
+rtc:
+  # Use external IP for WebRTC connections
+  use_external_ip: true
+
+  # TCP fallback port for restrictive networks
+  tcp_port: 7881
+
+  # UDP port range for media
+  port_range_start: 50000
+  port_range_end: 60000
+
+  # Enable adaptive streaming for bandwidth optimization
+  dynacast: true
+
+  # Congestion control for better performance
+  congestion_control:
+    enabled: true
+    cc_algorithm: 'gcc' # Google Congestion Control
+
+  # Packet loss handling
+  packet_loss_threshold: 0.05
+
+  # TURN server configuration for NAT traversal
+  turn_servers:
+    - host: 0.0.0.0
+      port: 3478
+      protocol: udp
+      username: livekit
+      credential: turnpassword
+
+  # Enable TURN over TLS for secure connections
+  turn:
+    enabled: true
+    domain: '' # Set your domain here
+    tls_port: 443
+    udp_port: 3478
+    external_tls: true
+
+# Audio configuration
+audio:
+  # High-quality audio settings
+  sample_rate: 48000
+  channels: 2
+
+  # Audio codec preferences (Opus is best for low latency)
+  codecs:
+    - mime: 'audio/opus'
+      fmtp: 'minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1'
+
+# Video configuration optimized for VR
+video:
+  # Hardware acceleration
+  hardware_encoder: true
+
+  # Video codec preferences
+  codecs:
+    # H.264 with hardware decode support on Quest
+    - mime: 'video/H264'
+      fmtp: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f'
+    # VP8 fallback
+    - mime: 'video/VP8'
+    # AV1 for future Quest support
+    - mime: 'video/AV01'
+
+  # Simulcast configuration for adaptive quality
+  simulcast:
+    enabled: true
+    layers:
+      - quality: 'low'
+        width: 320
+        height: 240
+        bitrate: 150000
+        framerate: 15
+      - quality: 'medium'
+        width: 640
+        height: 480
+        bitrate: 500000
+        framerate: 30
+      - quality: 'high'
+        width: 1280
+        height: 720
+        bitrate: 1500000
+        framerate: 30
+
+# Room configuration
+room:
+  # Auto-create rooms when participants join
+  auto_create: true
+
+  # Room timeout settings
+  empty_timeout: 300s # 5 minutes
+  departure_timeout: 20s
+
+  # Enable recording capability
+  enable_recording: true
+
+  # Maximum participants per room
+  max_participants: 50
+
+# Logging configuration
+logging:
+  level: info
+  # Enable structured logging for better monitoring
+  json: true
+
+  # Log sampling to reduce overhead
+  sample:
+    initial: 20
+    thereafter: 100
+
+# Development settings (disable in production)
+development:
+  # Disable for production
+  disable_strict_config: false
+
+  # Enable CORS for development
+  enable_cors: true
+
+# Webhook configuration for events
+webhook:
+  api_key: devkey
+  urls:
+    - http://localhost:8080/webhook/livekit # Adjust to your webhook endpoint
+
+# Metrics and monitoring
+prometheus:
+  enabled: true
+  port: 6789
+
+# Node configuration for clustering
+node:
+  ip: ''
+  # Unique node ID for clustering
+  id: ''
+
+# Egress configuration for recording
+egress:
+  # Enable recording and streaming capabilities
+  enabled: true
+
+  # Template configurations
+  templates:
+    - name: 'vr-recording'
+      layout: 'speaker'
+      width: 1920
+      height: 1080
+      video_bitrate: 3000000
+      audio_bitrate: 128000
+
+# Ingress configuration for external streams
+ingress:
+  enabled: true
+  rtmp_base_url: 'rtmp://localhost/live'
+
+# Region configuration (for multi-region deployments)
+region: 'local'
+
+# Performance tuning
+limits:
+  # Increase limits for VR streaming
+  bytes_per_sec: 10000000 # 10 MB/s
+
+  # Connection limits
+  max_cpu_utilization: 0.8
+  max_memory_utilization: 0.8

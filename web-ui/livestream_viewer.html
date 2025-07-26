@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>telegrip - VR Livestream Viewer</title>
+    <meta
+      name="description"
+      content="Low-latency VR video streaming with LiveKit"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- A-Frame VR -->
+    <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+
+    <!-- LiveKit Client SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.6.0/dist/livekit-client.umd.js"></script>
+
+    <!-- Custom styles -->
+    <link rel="stylesheet" href="styles.css" />
+
+    <style>
+      /* VR-specific styles */
+      .livestream-ui {
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        z-index: 1000;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        padding: 20px;
+        border-radius: 10px;
+        font-family: Arial, sans-serif;
+        max-width: 400px;
+      }
+
+      .status-indicator {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 8px;
+        background: #ff4444;
+      }
+
+      .status-indicator.connected {
+        background: #44ff44;
+      }
+
+      .control-button {
+        background: #007acc;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        margin: 5px;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      .control-button:hover {
+        background: #0056b3;
+      }
+
+      .control-button:disabled {
+        background: #666;
+        cursor: not-allowed;
+      }
+
+      .latency-display {
+        font-family: monospace;
+        font-size: 12px;
+        color: #00ff88;
+        margin-top: 10px;
+      }
+
+      #videoElement {
+        display: none; /* Hidden as it's used as texture source */
+      }
+
+      .connection-form {
+        margin-bottom: 20px;
+      }
+
+      .connection-form input {
+        width: 100%;
+        padding: 8px;
+        margin: 5px 0;
+        border: 1px solid #555;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+      }
+
+      .connection-form input::placeholder {
+        color: #aaa;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Hidden video element for LiveKit stream -->
+    <video id="videoElement" autoplay playsinline muted></video>
+
+    <!-- UI Controls -->
+    <div class="livestream-ui" id="livestreamUI">
+      <h3>🎥 LiveKit VR Viewer</h3>
+
+      <div class="connection-form">
+        <input
+          type="text"
+          id="serverUrl"
+          placeholder="LiveKit Server URL (wss://...)"
+          value="wss://localhost:7880"
+        />
+        <input
+          type="text"
+          id="roomName"
+          placeholder="Room Name"
+          value="livestream"
+        />
+        <input
+          type="text"
+          id="participantName"
+          placeholder="Your Name"
+          value="vr-viewer"
+        />
+      </div>
+
+      <div>
+        <span class="status-indicator" id="connectionStatus"></span>
+        <span id="connectionText">Disconnected</span>
+      </div>
+
+      <div>
+        <span class="status-indicator" id="videoStatus"></span>
+        <span id="videoText">No Video</span>
+      </div>
+
+      <div>
+        <button
+          class="control-button"
+          id="connectBtn"
+          onclick="toggleConnection()"
+        >
+          Connect to Room
+        </button>
+        <button class="control-button" id="vrBtn" onclick="enterVR()">
+          Enter VR
+        </button>
+      </div>
+
+      <div class="latency-display" id="latencyDisplay">
+        RTT: -- ms | Jitter: -- ms | Bitrate: -- kbps
+      </div>
+
+      <div style="margin-top: 15px; font-size: 12px; color: #aaa">
+        <strong>VR Controls:</strong><br />
+        • Controllers show coordinate systems<br />
+        • Video displays on floating plane<br />
+        • Grip buttons to reposition video
+      </div>
+    </div>
+
+    <!-- A-Frame VR Scene -->
+    <a-scene
+      vr-mode-ui="enabled: true"
+      embedded
+      style="height: 100vh; width: 100vw"
+      livestream-scene
+    >
+      <!-- Assets -->
+      <a-assets>
+        <video
+          id="livestreamVideo"
+          autoplay
+          playsinline
+          muted
+          crossorigin="anonymous"
+          preload="auto"
+        ></video>
+      </a-assets>
+
+      <!-- Environment -->
+      <a-sky color="#001122"></a-sky>
+
+      <!-- Lighting -->
+      <a-light type="ambient" color="#404040"></a-light>
+      <a-light
+        type="directional"
+        position="1 1 1"
+        color="#ffffff"
+        intensity="0.5"
+      ></a-light>
+
+      <!-- Video Display Plane -->
+      <a-plane
+        id="videoPlane"
+        material="src: #livestreamVideo; shader: flat"
+        width="4"
+        height="2.25"
+        position="0 1.6 -3"
+        rotation="0 0 0"
+        grabbable
+      >
+        <!-- Video frame border -->
+        <a-box
+          position="0 0 -0.01"
+          width="4.1"
+          height="2.35"
+          depth="0.02"
+          color="#333333"
+          material="opacity: 0.8"
+        >
+        </a-box>
+      </a-plane>
+
+      <!-- Performance stats display -->
+      <a-text
+        id="statsText"
+        value="Connecting..."
+        position="0 0.8 -2.9"
+        align="center"
+        color="#00ff88"
+        scale="0.5 0.5 0.5"
+      >
+      </a-text>
+
+      <!-- Controllers with coordinate systems -->
+      <a-entity
+        id="leftHand"
+        oculus-touch-controls="hand: left"
+        controller-visualizer="hand: left"
+      >
+        <!-- Controller info display -->
+        <a-text
+          id="leftControllerInfo"
+          value="Left Controller\nPos: --\nRot: --"
+          position="0 0.08 -0.05"
+          rotation="0 0 0"
+          scale="0.03 0.03 0.03"
+          color="white"
+          align="center"
+        >
+        </a-text>
+      </a-entity>
+
+      <a-entity
+        id="rightHand"
+        oculus-touch-controls="hand: right"
+        controller-visualizer="hand: right"
+      >
+        <!-- Controller info display -->
+        <a-text
+          id="rightControllerInfo"
+          value="Right Controller\nPos: --\nRot: --"
+          position="0 0.08 -0.05"
+          rotation="0 0 0"
+          scale="0.03 0.03 0.03"
+          color="white"
+          align="center"
+        >
+        </a-text>
+      </a-entity>
+
+      <!-- Room origin coordinate system -->
+      <a-entity id="roomOrigin" position="0 0 0">
+        <!-- X-axis (Red) -->
+        <a-cylinder
+          height="0.02"
+          radius="0.005"
+          color="#ff0000"
+          position="0.5 0 0"
+          rotation="0 0 90"
+        ></a-cylinder>
+        <a-cone
+          height="0.05"
+          radius-bottom="0.015"
+          radius-top="0"
+          color="#ff0000"
+          position="1 0 0"
+          rotation="0 0 90"
+        ></a-cone>
+        <a-text
+          value="X"
+          position="1.1 0 0"
+          scale="0.2 0.2 0.2"
+          color="#ff0000"
+        ></a-text>
+
+        <!-- Y-axis (Green) -->
+        <a-cylinder
+          height="0.02"
+          radius="0.005"
+          color="#00ff00"
+          position="0 0.5 0"
+          rotation="0 0 0"
+        ></a-cylinder>
+        <a-cone
+          height="0.05"
+          radius-bottom="0.015"
+          radius-top="0"
+          color="#00ff00"
+          position="0 1 0"
+          rotation="0 0 0"
+        ></a-cone>
+        <a-text
+          value="Y"
+          position="0 1.1 0"
+          scale="0.2 0.2 0.2"
+          color="#00ff00"
+        ></a-text>
+
+        <!-- Z-axis (Blue) -->
+        <a-cylinder
+          height="0.02"
+          radius="0.005"
+          color="#0000ff"
+          position="0 0 0.5"
+          rotation="90 0 0"
+        ></a-cylinder>
+        <a-cone
+          height="0.05"
+          radius-bottom="0.015"
+          radius-top="0"
+          color="#0000ff"
+          position="0 0 1"
+          rotation="90 0 0"
+        ></a-cone>
+        <a-text
+          value="Z"
+          position="0 0 1.1"
+          scale="0.2 0.2 0.2"
+          color="#0000ff"
+        ></a-text>
+      </a-entity>
+
+      <!-- Floor grid for reference -->
+      <a-plane
+        position="0 0 0"
+        rotation="-90 0 0"
+        width="20"
+        height="20"
+        color="#111111"
+        material="transparent: true; opacity: 0.3"
+        geometry="primitive: plane; width: 20; height: 20"
+        wireframe="true"
+      >
+      </a-plane>
+    </a-scene>
+
+    <script src="livestream_vr.js"></script>
+  </body>
+</html>
