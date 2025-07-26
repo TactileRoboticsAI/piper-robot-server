@@ -1,0 +1,9 @@
+---
+description: Use uv for python package management.
+globs:
+alwaysApply: false
+---
+
+Whenever we are developing a python package, use uv for package management.
+Never use conda for package management (that is shit and you know it). Do it in the way that cracked developers do it!
+UV all the way!

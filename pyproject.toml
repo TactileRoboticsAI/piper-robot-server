@@ -19,9 +19,14 @@ dependencies = [
     "pybullet",
     "scipy",
     "pyyaml",
+    "lerobot",
+    "piper-sdk>=0.4.1",
+    "meshcat>=0.3.2",
+    "pure-python-adb>=0.3.0.dev0",
+    "pin>=3.7.0",
 ]
 
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 
 [project.optional-dependencies]
 dev = [
@@ -44,3 +49,6 @@ packages = ["telegrip"]
 
 [tool.black]
 line-length = 120
+
+[tool.uv.sources]
+lerobot = { path = "lerobot" }
