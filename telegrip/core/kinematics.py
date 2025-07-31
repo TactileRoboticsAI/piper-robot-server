@@ -172,7 +172,7 @@ class Arm_IK:
         # Defining the optimization problem
         self.opti = casadi.Opti()
         self.var_q = self.opti.variable(self.reduced_robot.model.nq)
-        # self.var_q_last = self.opti.parameter(self.reduced_robot.model.nq)   # for smooth
+        self.var_q_last = self.opti.parameter(self.reduced_robot.model.nq)  # for smooth
         self.param_tf = self.opti.parameter(4, 4)
 
         # self.totalcost = casadi.sumsqr(self.error(self.var_q, self.param_tf))
@@ -185,6 +185,7 @@ class Arm_IK:
         weight_orientation = 0.1
         self.totalcost = casadi.sumsqr(weight_position * pos_error) + casadi.sumsqr(weight_orientation * ori_error)
         self.regularization = casadi.sumsqr(self.var_q)
+        self.smooth_cost = casadi.sumsqr(self.var_q - self.var_q_last)  # smoothing cost
         self.opti.subject_to(
             self.opti.bounded(
                 self.reduced_robot.model.lowerPositionLimit, self.var_q, self.reduced_robot.model.upperPositionLimit
@@ -208,7 +209,7 @@ class Arm_IK:
             self.vis.viewer["ee_target"].set_transform(target_pose)  # for visualization
 
         self.opti.set_value(self.param_tf, target_pose)
-        # self.opti.set_value(self.var_q_last, self.init_data) # for smooth
+        self.opti.set_value(self.var_q_last, self.init_data)  # for smooth
 
         try:
             # sol = self.opti.solve()

@@ -582,7 +582,14 @@ AFRAME.registerComponent('controller-updater', {
                 leftController: leftController,
                 rightController: rightController
             };
-            this.websocket.send(JSON.stringify(dualControllerData));
+            const payload = JSON.stringify(dualControllerData);
+            const t = performance.now();
+            this.websocket.send(payload);
+            // if (this.websocket.bufferedAmount > 0) {
+            //     const msg = `bufferedAmount ${this.websocket.bufferedAmount} at ${t}`;
+            //     console.log(msg);
+            //     logToVR(msg);
+            // }
         }
     }
   }
@@ -618,6 +625,7 @@ document.addEventListener('DOMContentLoaded', (event) => {
 
     // Add controller tracking button logic
     addControllerTrackingButton();
+    // createLogDisplay();
 });
 
 function addControllerTrackingButton() {
@@ -694,4 +702,28 @@ function addControllerTrackingButton() {
     } else {
         console.warn('WebXR not supported by this browser.');
     }
+} 
+
+// Add this to your VR app for in-headset logging
+function createLogDisplay() {
+  const logEntity = document.createElement('a-text');
+  logEntity.setAttribute('id', 'debug-log');
+  logEntity.setAttribute('value', 'Debug Log:\n');
+  logEntity.setAttribute('position', '0 2 -2');
+  logEntity.setAttribute('color', '#00ff00');
+  logEntity.setAttribute('wrap-count', '80');
+  document.querySelector('a-scene').appendChild(logEntity);
+}
+
+function logToVR(message) {
+  const logEntity = document.querySelector('#debug-log');
+  if (logEntity) {
+    const currentValue = logEntity.getAttribute('value');
+    const lines = currentValue.split('\n');
+    lines.push(`${new Date().toLocaleTimeString()}: ${message}`);
+    // Keep only last 10 lines
+    if (lines.length > 11) lines.splice(1, 1);
+    logEntity.setAttribute('value', lines.join('\n'));
+  }
+  console.log(message); // Also log normally
 } 

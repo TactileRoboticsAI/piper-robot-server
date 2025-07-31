@@ -123,11 +123,17 @@ class ControlLoop:
         if self.robot_enabled:
             self.robot_interface.return_to_initial_position()
 
+        queue_empty_counter = 0
         while True:
             iteration_start = time.perf_counter()
             commands_start = time.perf_counter()
             try:
                 goals = []
+                if command_queue.empty():
+                    logger.debug("Command queue empty")
+                    queue_empty_counter += 1
+                else:
+                    queue_empty_counter = 0
                 while not command_queue.empty():
                     goals.append(command_queue.get_nowait())
                 left_arm = self.update_arm_state(goals, left_arm)
@@ -142,8 +148,15 @@ class ControlLoop:
             robot_time = time.perf_counter() - robot_start
 
             sleep_start = time.perf_counter()
-            await asyncio.sleep(0.001)
+            await asyncio.sleep(0.01)
             sleep_time = time.perf_counter() - sleep_start
+
+            if queue_empty_counter > 5:
+                logger.debug("Command queue empty for 5 iterations")
+
+            # Check what tasks are ready
+            ready_tasks = [task for task in asyncio.all_tasks() if not task.done()]
+            logger.debug(f"Tasks after sleep: {len(ready_tasks)} ready")
 
             total_time = time.perf_counter() - iteration_start
             overhead_time = total_time - commands_time - robot_time - sleep_time
