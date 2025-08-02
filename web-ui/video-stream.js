@@ -13,72 +13,11 @@ AFRAME.registerComponent('teleop-video-streamer', {
     this.roomName = this.data.roomName;
     this.participantIdentity = this.data.participantIdentity;
 
-    // Set up VR mode listeners early
-    this.setupVRListeners();
-
     // Create video element for the stream
     this.createVideoElement();
 
     // Start async initialization
     this.initializeAsync();
-  },
-
-  setupVRListeners: function () {
-    const scene = document.querySelector('a-scene');
-    
-    scene.addEventListener('enter-vr', () => {
-      console.log('Entered VR Mode');
-      this.setupRenderingWatchdog();
-    });
-    
-    scene.addEventListener('exit-vr', () => {
-      console.log('Exited VR Mode');
-      if (this.renderWatchdogInterval) {
-        clearInterval(this.renderWatchdogInterval);
-        this.renderWatchdogInterval = null;
-      }
-    });
-  },
-
-  setupRenderingWatchdog: function () {
-    let lastFrameCount = this.debugCounter || 0;
-    let stoppedCount = 0;
-    
-    this.renderWatchdogInterval = setInterval(() => {
-      const currentFrameCount = this.debugCounter || 0;
-      const framesDelta = currentFrameCount - lastFrameCount;
-      
-      if (framesDelta === 0 && this.isRendering) {
-        stoppedCount++;
-        
-        if (stoppedCount >= 3) {
-          console.error('Rendering stopped for 3+ seconds, attempting restart...');
-          this.restartRenderingLoop();
-          stoppedCount = 0;
-        }
-      } else {
-        stoppedCount = 0;
-      }
-      
-      lastFrameCount = currentFrameCount;
-    }, 1000);
-  },
-
-  restartRenderingLoop: function () {
-    // Clear any existing timeouts before restarting
-    if (this.vrRenderTimeout) {
-      clearTimeout(this.vrRenderTimeout);
-      this.vrRenderTimeout = null;
-    }
-    
-    // Force stop current rendering
-    this.isRendering = false;
-    
-    // Wait a moment then restart
-    setTimeout(() => {
-      this.debugCounter = 0;
-      this.startSplitRendering();
-    }, 200);
   },
 
   initializeAsync: async function () {
@@ -125,15 +64,6 @@ AFRAME.registerComponent('teleop-video-streamer', {
     this.videoElement.muted = true;
     this.videoElement.style.display = 'none';
     this.videoElement.id = 'livekit-video-' + Date.now();
-
-    // Add essential video event listeners
-    this.videoElement.addEventListener('error', (e) => {
-      console.error('Video error:', e);
-    });
-
-    this.videoElement.addEventListener('stalled', () => {
-      console.warn('Video stalled');
-    });
 
     // Add to document body
     document.body.appendChild(this.videoElement);
@@ -198,7 +128,6 @@ AFRAME.registerComponent('teleop-video-streamer', {
     }
     
     this.isRendering = true;
-    this.debugCounter = 0;
     
     // Get references to the planes for texture updates
     const leftVideoPlane = document.querySelector('#leftVideoPlane');
@@ -212,8 +141,6 @@ AFRAME.registerComponent('teleop-video-streamer', {
         }
         return;
       }
-      
-      this.debugCounter++;
       
       if (this.videoElement.videoWidth > 0 && this.videoElement.videoHeight > 0) {
         const halfWidth = this.videoElement.videoWidth / 2;
@@ -243,10 +170,6 @@ AFRAME.registerComponent('teleop-video-streamer', {
       }
       
       // Use setTimeout for consistent rendering in both VR and desktop
-      if (this.vrRenderTimeout) {
-        clearTimeout(this.vrRenderTimeout);
-      }
-      
       try {
         this.vrRenderTimeout = setTimeout(renderFrame, 16); // ~60fps
       } catch (error) {
@@ -382,6 +305,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
         this.videoElement
           .play()
           .then(() => {
+            this.setupCanvasDimensions();
             this.applyVideoTexture();
             this.startSplitRendering();
           })
@@ -414,12 +338,6 @@ AFRAME.registerComponent('teleop-video-streamer', {
     if (this.vrRenderTimeout) {
       clearTimeout(this.vrRenderTimeout);
       this.vrRenderTimeout = null;
-    }
-
-    // Clean up watchdog
-    if (this.renderWatchdogInterval) {
-      clearInterval(this.renderWatchdogInterval);
-      this.renderWatchdogInterval = null;
     }
 
     // Clean up LiveKit room connection
