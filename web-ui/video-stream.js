@@ -18,7 +18,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
     // Create debug text display for VR
     if (this.data.debug) {
       this.createVrLogDisplay();
-      this.logToVR('VR log display created');
+      console.log('VR log display created');
     }
 
     this.roomName = this.data.roomName;
@@ -33,7 +33,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
 
   initializeAsync: async function () {
     try {
-      this.logToVR('Starting initialization...');
+      console.log('Starting initialization...');
 
       // Wait for LiveKit to be available
       await this.waitForLiveKit();
@@ -41,7 +41,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
       // Get token and connect
       await this.connectToRoom();
     } catch (error) {
-      this.logToVR('ERROR: Failed to initialize - ' + error.message);
+      console.log('ERROR: Failed to initialize - ' + error.message);
       console.error('Failed to initialize video streamer:', error);
     }
   },
@@ -98,6 +98,9 @@ AFRAME.registerComponent('teleop-video-streamer', {
     // Add to document body (not A-Frame entity)
     document.body.appendChild(this.videoElement);
 
+    // Create canvas elements for split video
+    this.createSplitCanvases();
+
     // Set up video texture for A-Frame
     this.setupVideoTexture();
   },
@@ -129,42 +132,159 @@ AFRAME.registerComponent('teleop-video-streamer', {
     }
   },
 
+  createSplitCanvases: function () {
+    // Create canvas elements for left and right video halves
+    this.leftCanvas = document.createElement('canvas');
+    this.rightCanvas = document.createElement('canvas');
+    
+    this.leftCanvas.id = 'left-video-canvas-' + Date.now();
+    this.rightCanvas.id = 'right-video-canvas-' + Date.now();
+    
+    this.leftCanvas.style.display = 'none';
+    this.rightCanvas.style.display = 'none';
+    
+    // Add to document body
+    document.body.appendChild(this.leftCanvas);
+    document.body.appendChild(this.rightCanvas);
+    
+    // Get canvas contexts
+    this.leftCtx = this.leftCanvas.getContext('2d');
+    this.rightCtx = this.rightCanvas.getContext('2d');
+    
+    this.isRendering = false;
+  },
+
   setupVideoTexture: function () {
     // Wait for video to be ready then apply as texture
     this.videoElement.addEventListener('loadeddata', () => {
-      this.logToVR('Video data loaded, applying texture');
+      console.log('Video data loaded, applying texture');
+      this.setupCanvasDimensions();
       this.applyVideoTexture();
     });
 
     this.videoElement.addEventListener('playing', () => {
-      this.logToVR('Video is playing');
+      console.log('Video is playing');
+      this.setupCanvasDimensions();
       this.applyVideoTexture();
+      this.startSplitRendering();
     });
   },
 
-  applyVideoTexture: function () {
-    // Apply video as texture to the A-Frame plane
-    const dimensions = `${this.videoElement.videoWidth}x${this.videoElement.videoHeight}`;
-    this.logToVR(
-      `Applying texture: ${dimensions}, ready: ${this.videoElement.readyState}, paused: ${this.videoElement.paused}`,
-    );
+  setupCanvasDimensions: function () {
+    if (this.videoElement.videoWidth > 0 && this.videoElement.videoHeight > 0) {
+      const halfWidth = this.videoElement.videoWidth / 2;
+      const height = this.videoElement.videoHeight;
+      
+      // Set canvas dimensions for each half
+      this.leftCanvas.width = halfWidth;
+      this.leftCanvas.height = height;
+      this.rightCanvas.width = halfWidth;
+      this.rightCanvas.height = height;
+      
+      console.log(`Canvas dimensions set: ${halfWidth}x${height} each`);
+    }
+  },
 
-    this.el.setAttribute('material', {
-      shader: 'flat',
-      src: `#${this.videoElement.id}`,
-      transparent: false,
-    });
+  startSplitRendering: function () {
+    if (this.isRendering) return;
+    
+    this.isRendering = true;
+    
+    // Get references to the planes for texture updates
+    const leftVideoPlane = document.querySelector('#leftVideoPlane');
+    const rightVideoPlane = document.querySelector('#rightVideoPlane');
+    
+    const renderFrame = () => {
+      if (!this.isRendering || this.videoElement.paused || this.videoElement.ended) {
+        return;
+      }
+      
+      if (this.videoElement.videoWidth > 0 && this.videoElement.videoHeight > 0) {
+        const halfWidth = this.videoElement.videoWidth / 2;
+        const height = this.videoElement.videoHeight;
+        
+        // Draw left half of video to left canvas
+        this.leftCtx.drawImage(
+          this.videoElement,
+          0, 0, halfWidth, height,  // source: left half
+          0, 0, halfWidth, height   // destination: full left canvas
+        );
+        
+        // Draw right half of video to right canvas
+        this.rightCtx.drawImage(
+          this.videoElement,
+          halfWidth, 0, halfWidth, height,  // source: right half
+          0, 0, halfWidth, height           // destination: full right canvas
+        );
+        
+        // Force A-Frame to update the textures
+        this.updateAFrameTextures(leftVideoPlane, rightVideoPlane);
+      }
+      
+      requestAnimationFrame(renderFrame);
+    };
+    
+    renderFrame();
+  },
+
+  updateAFrameTextures: function (leftPlane, rightPlane) {
+    // Tell A-Frame/Three.js that the canvas textures have been updated
+    if (leftPlane && leftPlane.getObject3D('mesh')) {
+      const leftMaterial = leftPlane.getObject3D('mesh').material;
+      if (leftMaterial && leftMaterial.map) {
+        leftMaterial.map.needsUpdate = true;
+      }
+    }
+    
+    if (rightPlane && rightPlane.getObject3D('mesh')) {
+      const rightMaterial = rightPlane.getObject3D('mesh').material;
+      if (rightMaterial && rightMaterial.map) {
+        rightMaterial.map.needsUpdate = true;
+      }
+    }
+  },
+
+  applyVideoTexture: function () {
+    // Get references to the video planes
+    const leftVideoPlane = document.querySelector('#leftVideoPlane');
+    const rightVideoPlane = document.querySelector('#rightVideoPlane');
+    
+    if (!leftVideoPlane || !rightVideoPlane) {
+      console.error('Could not find video planes');
+      return;
+    }
+
+    // Apply video as texture to the A-Frame planes
+    const dimensions = `${this.videoElement.videoWidth}x${this.videoElement.videoHeight}`;
+    console.log(
+      `Applying split texture: ${dimensions}, ready: ${this.videoElement.readyState}, paused: ${this.videoElement.paused}`,
+    );
 
     // Add visual feedback for debugging
     if (
       this.videoElement.videoWidth === 0 ||
       this.videoElement.videoHeight === 0
     ) {
-      this.logToVR('WARNING: Video has no dimensions!');
+      console.log('WARNING: Video has no dimensions!');
       // Set a temporary red color to indicate issues
-      this.el.setAttribute('material', { color: 'red' });
+      leftVideoPlane.setAttribute('material', { color: 'red' });
+      rightVideoPlane.setAttribute('material', { color: 'blue' });
     } else {
-      this.logToVR('Video texture applied successfully');
+      // Apply left canvas to left plane
+      leftVideoPlane.setAttribute('material', {
+        shader: 'flat',
+        src: `#${this.leftCanvas.id}`,
+        transparent: false,
+      });
+
+      // Apply right canvas to right plane  
+      rightVideoPlane.setAttribute('material', {
+        shader: 'flat',
+        src: `#${this.rightCanvas.id}`,
+        transparent: false,
+      });
+      
+      console.log('Split video textures applied successfully');
     }
   },
 
@@ -175,7 +295,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
       const { token, livekit_url } = response;
 
       this.room = new window.LiveKitClient.Room();
-      this.logToVR(`Created LiveKit room`);
+      console.log(`Created LiveKit room`);
 
       // Set up event listeners
       this.room
@@ -197,13 +317,13 @@ AFRAME.registerComponent('teleop-video-streamer', {
         );
 
       // Connect to the room using the URL from the API
-      this.logToVR(
+      console.log(
         `Connecting to room with livekit url: ${livekit_url} and token: ${token} (room name: ${this.roomName})`,
       );
       await this.room.connect(livekit_url, token);
-      this.logToVR(`Connected to room: ${this.roomName}`);
+      console.log(`Connected to room: ${this.roomName}`);
     } catch (error) {
-      this.logToVR(
+      console.log(
         `ERROR: Failed to connect to LiveKit room ${this.roomName} - ${error.message}`,
       );
       console.error('Failed to connect to LiveKit room:', error);
@@ -224,7 +344,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
       }
 
       const authUrl = `https://${window.location.hostname}:${this.data.authServerPort}/api/subscriber-token`;
-      this.logToVR(`Getting token from: ${authUrl} (VR: ${isVR})`);
+      console.log(`Getting token from: ${authUrl} (VR: ${isVR})`);
 
       const response = await fetch(authUrl, {
         method: 'POST',
@@ -247,32 +367,32 @@ AFRAME.registerComponent('teleop-video-streamer', {
       const data = await response.json();
       return data;
     } catch (error) {
-      this.logToVR(`ERROR: Token request failed - ${error.message}`);
+      console.log(`ERROR: Token request failed - ${error.message}`);
       console.error('Failed to get token:', error);
       throw error;
     }
   },
 
   handleTrackSubscribed: function (track, publication, participant) {
-    this.logToVR(
+    console.log(
       `Track subscribed: ${track.kind} from ${participant.identity}`,
     );
 
     if (track.kind === 'video') {
       // Attach video track to our video element
       track.attach(this.videoElement);
-      this.logToVR('Video track attached');
+      console.log('Video track attached');
 
       // Force video to play and apply texture
       setTimeout(() => {
         this.videoElement
           .play()
           .then(() => {
-            this.logToVR('Video playback started');
+            console.log('Video playback started');
             this.applyVideoTexture();
           })
           .catch((err) => {
-            this.logToVR('ERROR: Video playback failed - ' + err.message);
+            console.log('ERROR: Video playback failed - ' + err.message);
           });
       }, 100);
     }
@@ -293,14 +413,17 @@ AFRAME.registerComponent('teleop-video-streamer', {
   },
 
   handleConnected: function () {
-    this.logToVR('Connected to LiveKit room');
+    console.log('Connected to LiveKit room');
   },
 
   handleDisconnect: function () {
-    this.logToVR('Disconnected from LiveKit room');
+    console.log('Disconnected from LiveKit room');
   },
 
   remove: function () {
+    // Stop rendering loop
+    this.isRendering = false;
+
     // Clean up LiveKit room connection
     if (this.room) {
       this.room.disconnect();
@@ -315,5 +438,41 @@ AFRAME.registerComponent('teleop-video-streamer', {
       }
       this.videoElement = null;
     }
+
+    // Clean up canvas elements
+    if (this.leftCanvas) {
+      if (this.leftCanvas.parentNode) {
+        this.leftCanvas.parentNode.removeChild(this.leftCanvas);
+      }
+      this.leftCanvas = null;
+      this.leftCtx = null;
+    }
+
+    if (this.rightCanvas) {
+      if (this.rightCanvas.parentNode) {
+        this.rightCanvas.parentNode.removeChild(this.rightCanvas);
+      }
+      this.rightCanvas = null;
+      this.rightCtx = null;
+    }
   },
+});
+
+
+AFRAME.registerComponent('stereo', {
+      schema: {
+        eye: { type: 'string', default: "left"},
+      },
+
+       update: function(oldData){
+            var object3D = this.el.object3D.children[0];
+            var data = this.data;
+
+            if(data.eye === "both"){
+              object3D.layers.set(0);
+            }
+            else{
+              object3D.layers.set(data.eye === 'left' ? 1:2);
+            }
+       },
 });

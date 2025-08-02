@@ -31,7 +31,8 @@ def start_auth_server(port=5050, use_https=True):
 
 async def main():
     parser = argparse.ArgumentParser(description="Run telegrip video streaming")
-    parser.add_argument("--camera-index", type=int, help="Camera index to use")
+    parser.add_argument("--camera-index-left", type=int, help="Left camera index to use")
+    parser.add_argument("--camera-index-right", type=int, help="Right camera index to use")
     parser.add_argument("--room", default="robot-vr-room", help="LiveKit room name")
     parser.add_argument("--participant", default="camera-streamer", help="Participant name")
     parser.add_argument("--auth-port", type=int, default=5050, help="Auth server port")
@@ -63,8 +64,12 @@ async def main():
         return
 
     try:
-        logger.info(f"Starting camera streamer (camera {args.camera_index}, room {args.room})")
-        await streamer_main(args.participant, args.camera_index, args.room)
+        logger.info(
+            f"Starting camera streamer (camera {args.camera_index_left} and {args.camera_index_right}, room {args.room})"
+        )
+        await streamer_main(
+            args.participant, {"left": args.camera_index_left, "right": args.camera_index_right}, args.room
+        )
     except KeyboardInterrupt:
         logger.info("Shutting down...")
     finally:
