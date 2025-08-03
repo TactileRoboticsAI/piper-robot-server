@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>VR Controller Debug Test</title>
+    <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+    <script>
+      // Simple test to check if our controller component works
+      AFRAME.registerComponent('debug-controller', {
+        init: function () {
+          console.log('🎮 Debug controller component initialized');
+
+          // Find controller elements
+          this.leftHand = document.querySelector('#leftHand');
+          this.rightHand = document.querySelector('#rightHand');
+
+          console.log('Left hand found:', !!this.leftHand);
+          console.log('Right hand found:', !!this.rightHand);
+
+          if (this.leftHand) {
+            console.log('Left hand element:', this.leftHand);
+            console.log('Left hand object3D:', this.leftHand.object3D);
+          }
+
+          if (this.rightHand) {
+            console.log('Right hand element:', this.rightHand);
+            console.log('Right hand object3D:', this.rightHand.object3D);
+          }
+        },
+
+        tick: function () {
+          // Check controller visibility every frame
+          if (this.leftHand && this.leftHand.object3D) {
+            const visible = this.leftHand.object3D.visible;
+            const pos = this.leftHand.object3D.position;
+            if (visible) {
+              console.log(
+                `👈 Left controller visible at: ${pos.x.toFixed(
+                  2,
+                )}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`,
+              );
+            }
+          }
+
+          if (this.rightHand && this.rightHand.object3D) {
+            const visible = this.rightHand.object3D.visible;
+            const pos = this.rightHand.object3D.position;
+            if (visible) {
+              console.log(
+                `👉 Right controller visible at: ${pos.x.toFixed(
+                  2,
+                )}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`,
+              );
+            }
+          }
+        },
+      });
+
+      document.addEventListener('DOMContentLoaded', function () {
+        console.log('🚀 DOM loaded, setting up scene...');
+        const scene = document.querySelector('a-scene');
+
+        if (scene) {
+          // Add our debug component
+          scene.setAttribute('debug-controller', '');
+          console.log('✅ Debug controller component added to scene');
+
+          // Listen for VR events
+          scene.addEventListener('enter-vr', () => {
+            console.log('🥽 Entered VR mode');
+          });
+
+          scene.addEventListener('exit-vr', () => {
+            console.log('🥽 Exited VR mode');
+          });
+
+          // Listen for controller events
+          scene.addEventListener('controllerconnected', (evt) => {
+            console.log('🎮 Controller connected:', evt.detail);
+          });
+
+          scene.addEventListener('controllerdisconnected', (evt) => {
+            console.log('🎮 Controller disconnected:', evt.detail);
+          });
+        } else {
+          console.error('❌ A-Frame scene not found');
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <a-scene vr-mode-ui="enabled: true">
+      <!-- Controllers with axis indicators -->
+      <a-entity id="leftHand" oculus-touch-controls="hand: left">
+        <!-- X axis - Red -->
+        <a-cylinder
+          height="0.08"
+          radius="0.003"
+          color="#ff0000"
+          position="0.04 0 0"
+          rotation="0 0 90"
+        ></a-cylinder>
+        <a-cone
+          height="0.015"
+          radius-bottom="0.008"
+          radius-top="0"
+          color="#ff0000"
+          position="0.055 0 0"
+          rotation="0 0 90"
+        ></a-cone>
+
+        <!-- Y axis - Green -->
+        <a-cylinder
+          height="0.08"
+          radius="0.003"
+          color="#00ff00"
+          position="0 0.04 0"
+          rotation="0 0 0"
+        ></a-cylinder>
+        <a-cone
+          height="0.015"
+          radius-bottom="0.008"
+          radius-top="0"
+          color="#00ff00"
+          position="0 0.055 0"
+        ></a-cone>
+
+        <!-- Z axis - Blue -->
+        <a-cylinder
+          height="0.08"
+          radius="0.003"
+          color="#0000ff"
+          position="0 0 0.04"
+          rotation="90 0 0"
+        ></a-cylinder>
+        <a-cone
+          height="0.015"
+          radius-bottom="0.008"
+          radius-top="0"
+          color="#0000ff"
+          position="0 0 0.055"
+          rotation="90 0 0"
+        ></a-cone>
+
+        <a-text
+          value="LEFT"
+          position="0 0.08 0"
+          scale="0.05 0.05 0.05"
+          color="white"
+          align="center"
+        ></a-text>
+      </a-entity>
+
+      <a-entity id="rightHand" oculus-touch-controls="hand: right">
+        <!-- X axis - Red -->
+        <a-cylinder
+          height="0.08"
+          radius="0.003"
+          color="#ff0000"
+          position="0.04 0 0"
+          rotation="0 0 90"
+        ></a-cylinder>
+        <a-cone
+          height="0.015"
+          radius-bottom="0.008"
+          radius-top="0"
+          color="#ff0000"
+          position="0.055 0 0"
+          rotation="0 0 90"
+        ></a-cone>
+
+        <!-- Y axis - Green -->
+        <a-cylinder
+          height="0.08"
+          radius="0.003"
+          color="#00ff00"
+          position="0 0.04 0"
+          rotation="0 0 0"
+        ></a-cylinder>
+        <a-cone
+          height="0.015"
+          radius-bottom="0.008"
+          radius-top="0"
+          color="#00ff00"
+          position="0 0.055 0"
+        ></a-cone>
+
+        <!-- Z axis - Blue -->
+        <a-cylinder
+          height="0.08"
+          radius="0.003"
+          color="#0000ff"
+          position="0 0 0.04"
+          rotation="90 0 0"
+        ></a-cylinder>
+        <a-cone
+          height="0.015"
+          radius-bottom="0.008"
+          radius-top="0"
+          color="#0000ff"
+          position="0 0 0.055"
+          rotation="90 0 0"
+        ></a-cone>
+
+        <a-text
+          value="RIGHT"
+          position="0 0.08 0"
+          scale="0.05 0.05 0.05"
+          color="white"
+          align="center"
+        ></a-text>
+      </a-entity>
+
+      <!-- Simple background -->
+      <a-sky color="#232323"></a-sky>
+      <a-plane
+        position="0 0 -4"
+        rotation="-90 0 0"
+        width="4"
+        height="4"
+        color="#7BC8A4"
+      ></a-plane>
+    </a-scene>
+
+    <div
+      style="
+        position: fixed;
+        top: 10px;
+        left: 10px;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        padding: 10px;
+        font-family: monospace;
+        z-index: 1000;
+      "
+    >
+      <h3>VR Controller Debug</h3>
+      <p>Open browser console to see debug logs</p>
+      <p>Enter VR mode to test controllers</p>
+    </div>
+  </body>
+</html>

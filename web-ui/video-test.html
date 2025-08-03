@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Video Stream Test (No VR Required)</title>
+    <script
+      src="https://unpkg.com/livekit-client@latest/dist/livekit-client.umd.js"
+      onload="console.log('LiveKit script loaded successfully')"
+      onerror="console.error('Failed to load LiveKit script')"
+    ></script>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+      }
+      #video {
+        width: 640px;
+        height: 480px;
+        border: 1px solid #ccc;
+      }
+      #logs {
+        background: #f0f0f0;
+        padding: 10px;
+        max-height: 300px;
+        overflow-y: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Telegrip Video Stream Test</h1>
+    <video id="video" autoplay muted controls></video>
+    <div id="logs"></div>
+
+    <script>
+      const video = document.getElementById('video');
+      const logs = document.getElementById('logs');
+
+      function log(message) {
+        console.log(message);
+        logs.innerHTML +=
+          new Date().toLocaleTimeString() + ': ' + message + '<br>';
+        logs.scrollTop = logs.scrollHeight;
+      }
+
+      async function connectToLiveKit() {
+        try {
+          log('Connecting to LiveKit...');
+
+          // Generate token directly (bypassing auth server for testing)
+          log('Generating test token directly...');
+
+          // Use a pre-generated token for testing (expires in 1 hour)
+          const token =
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJuYW1lIjoidmlkZW8tdGVzdC12aWV3ZXIiLCJ2aWRlbyI6eyJyb29tSm9pbiI6dHJ1ZSwicm9vbSI6InJvYm90LXZyLXRlbGVvcC1yb29tIiwiY2FuUHVibGlzaCI6ZmFsc2UsImNhblN1YnNjcmliZSI6dHJ1ZSwiY2FuUHVibGlzaERhdGEiOnRydWV9LCJzdWIiOiJ2aWRlby10ZXN0LXZpZXdlciIsImlzcyI6IkFQSW9ZUTNrWmR6S1VpeCIsIm5iZiI6MTc1NDE3MTExNiwiZXhwIjoxNzU0MTc0NzE2fQ.H3AD53gzBjBXtXGWr1sFRsuFhuTHRvp0Wu3le6aD9rg';
+          const livekit_url = 'wss://tactile-r430yc4y.livekit.cloud';
+
+          log(`Using direct token, connecting to ${livekit_url}`);
+
+          // Connect to room
+          const room = new LiveKitClient.Room();
+
+          room.on(
+            LiveKitClient.RoomEvent.TrackSubscribed,
+            (track, publication, participant) => {
+              log(
+                `Track subscribed: ${track.kind} from ${participant.identity}`,
+              );
+              if (track.kind === 'video') {
+                track.attach(video);
+                log('Video track attached to video element');
+                // Force video to play
+                setTimeout(() => {
+                  video
+                    .play()
+                    .then(() => {
+                      log('Video playback started successfully');
+                    })
+                    .catch((err) => {
+                      log(`Video playback failed: ${err.message}`);
+                    });
+                }, 100);
+              }
+            },
+          );
+
+          room.on(LiveKitClient.RoomEvent.Connected, () => {
+            log('Connected to LiveKit room');
+            // Use remoteParticipants instead of participants
+            log(`Remote participants: ${room.remoteParticipants.size}`);
+          });
+
+          room.on(
+            LiveKitClient.RoomEvent.ParticipantConnected,
+            (participant) => {
+              log(`Participant connected: ${participant.identity}`);
+              log(`Participant tracks: ${participant.trackPublications.size}`);
+            },
+          );
+
+          room.on(
+            LiveKitClient.RoomEvent.TrackPublished,
+            (publication, participant) => {
+              log(
+                `Track published: ${publication.kind} by ${participant.identity}`,
+              );
+            },
+          );
+
+          room.on(LiveKitClient.RoomEvent.Disconnected, (reason) => {
+            log(`Disconnected from room: ${reason}`);
+          });
+
+          await room.connect(livekit_url, token);
+          log('Room connection successful');
+
+          // Log current room state
+          log(`Local participant: ${room.localParticipant.identity}`);
+          log(`Remote participants: ${room.remoteParticipants.size}`);
+
+          // Check for existing participants and their tracks
+          room.remoteParticipants.forEach((participant) => {
+            log(`Found existing participant: ${participant.identity}`);
+            participant.trackPublications.forEach((publication) => {
+              log(`  - Track: ${publication.kind} (${publication.source})`);
+              if (publication.isSubscribed && publication.track) {
+                log(`    Already subscribed, attaching...`);
+                if (publication.track.kind === 'video') {
+                  publication.track.attach(video);
+                  setTimeout(() => {
+                    video
+                      .play()
+                      .then(() => {
+                        log('Video playback started for existing track');
+                      })
+                      .catch((err) => {
+                        log(
+                          `Video playback failed for existing track: ${err.message}`,
+                        );
+                      });
+                  }, 100);
+                }
+              }
+            });
+          });
+        } catch (error) {
+          log(`ERROR: ${error.message}`);
+        }
+      }
+
+      // Wait for LiveKit to load before connecting
+      function waitForLiveKit() {
+        return new Promise((resolve, reject) => {
+          let attempts = 0;
+          const maxAttempts = 50; // 5 seconds max
+
+          const checkLiveKit = () => {
+            attempts++;
+
+            // Try different ways LiveKit might be available
+            const liveKit =
+              window.LiveKitClient || window.LivekitClient || window.LiveKit;
+
+            if (liveKit) {
+              log('LiveKit client loaded successfully');
+              window.LiveKitClient = liveKit; // Ensure it's available as LiveKitClient
+              resolve();
+            } else if (attempts >= maxAttempts) {
+              log(
+                `ERROR: LiveKit client failed to load after ${attempts} attempts`,
+              );
+              log(
+                'Available window properties: ' +
+                  Object.keys(window)
+                    .filter((k) => k.toLowerCase().includes('live'))
+                    .join(', '),
+              );
+              reject(new Error('LiveKit client not available'));
+            } else {
+              log(
+                `Waiting for LiveKit client... (attempt ${attempts}/${maxAttempts})`,
+              );
+              setTimeout(checkLiveKit, 100);
+            }
+          };
+          checkLiveKit();
+        });
+      }
+
+      // Start connection when page loads and LiveKit is ready
+      window.addEventListener('load', async () => {
+        try {
+          await waitForLiveKit();
+          await connectToLiveKit();
+        } catch (error) {
+          log(`Failed to initialize: ${error.message}`);
+        }
+      });
+    </script>
+  </body>
+</html>
