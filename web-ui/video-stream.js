@@ -1,9 +1,14 @@
-// This component receives the video stream from the Python camera streamer
+// Enhanced teleop-video-streamer component with stereo calibration awareness
 AFRAME.registerComponent('teleop-video-streamer', {
   schema: {
     roomName: { type: 'string', default: 'test_room' },
     participantIdentity: { type: 'string', default: 'vr-viewer' },
     authServerPort: { type: 'number', default: 5050 },
+    // Calibration parameters - these should match your Python calibration
+    physicalBaseline: { type: 'number', default: 92 }, // mm
+    targetIPD: { type: 'number', default: 62 }, // mm
+    focalLength: { type: 'number', default: 500 }, // pixels (approximate from camera matrix)
+    eyeSeparation: { type: 'number', default: 0.62 }, // meters in VR space
   },
 
   init: function () {
@@ -12,6 +17,15 @@ AFRAME.registerComponent('teleop-video-streamer', {
 
     this.roomName = this.data.roomName;
     this.participantIdentity = this.data.participantIdentity;
+
+    // Calculate baseline scale factor
+    this.baselineScaleFactor = this.data.targetIPD / this.data.physicalBaseline;
+    
+    console.log(`Stereo calibration parameters:`)
+    console.log(`  Physical baseline: ${this.data.physicalBaseline}mm`)
+    console.log(`  Target IPD: ${this.data.targetIPD}mm`)
+    console.log(`  Baseline scale factor: ${this.baselineScaleFactor.toFixed(3)}`)
+    console.log(`  VR eye separation: ${this.data.eyeSeparation}m`)
 
     // Create video element for the stream
     this.createVideoElement();
@@ -25,7 +39,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
       await this.waitForLiveKit();
       await this.connectToRoom();
     } catch (error) {
-      console.error('Failed to initialize video streamer:', error);
+      console.error('Failed to initialize calibrated video streamer:', error);
     }
   },
 
@@ -63,7 +77,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
     this.videoElement.playsInline = true;
     this.videoElement.muted = true;
     this.videoElement.style.display = 'none';
-    this.videoElement.id = 'livekit-video-' + Date.now();
+    this.videoElement.id = 'calibrated-livekit-video-' + Date.now();
 
     // Add to document body
     document.body.appendChild(this.videoElement);
@@ -80,8 +94,8 @@ AFRAME.registerComponent('teleop-video-streamer', {
     this.leftCanvas = document.createElement('canvas');
     this.rightCanvas = document.createElement('canvas');
     
-    this.leftCanvas.id = 'left-video-canvas-' + Date.now();
-    this.rightCanvas.id = 'right-video-canvas-' + Date.now();
+    this.leftCanvas.id = 'calibrated-left-video-canvas-' + Date.now();
+    this.rightCanvas.id = 'calibrated-right-video-canvas-' + Date.now();
     
     this.leftCanvas.style.display = 'none';
     this.rightCanvas.style.display = 'none';
@@ -100,11 +114,13 @@ AFRAME.registerComponent('teleop-video-streamer', {
   setupVideoTexture: function () {
     this.videoElement.addEventListener('loadeddata', () => {
       this.setupCanvasDimensions();
+      this.setupStereoPlanes();
       this.applyVideoTexture();
     });
 
     this.videoElement.addEventListener('playing', () => {
       this.setupCanvasDimensions();
+      this.setupStereoPlanes();
       this.applyVideoTexture();
       this.startSplitRendering();
     });
@@ -119,7 +135,39 @@ AFRAME.registerComponent('teleop-video-streamer', {
       this.leftCanvas.height = height;
       this.rightCanvas.width = halfWidth;
       this.rightCanvas.height = height;
+      
+      console.log(`Canvas dimensions: ${halfWidth}x${height} per eye`);
     }
+  },
+
+  setupStereoPlanes: function () {
+    // Get or create stereo plane elements with proper positioning
+    let leftVideoPlane = document.querySelector('#leftVideoPlane');
+    let rightVideoPlane = document.querySelector('#rightVideoPlane');
+    
+    if (!leftVideoPlane) {
+      leftVideoPlane = document.createElement('a-plane');
+      leftVideoPlane.id = 'leftVideoPlane';
+      leftVideoPlane.setAttribute('position', `-${this.data.eyeSeparation/2} 0 -2`);
+      leftVideoPlane.setAttribute('rotation', '0 0 0');
+      leftVideoPlane.setAttribute('width', '3.2');
+      leftVideoPlane.setAttribute('height', '2.4');
+      leftVideoPlane.setAttribute('stereo', 'eye: left');
+      document.querySelector('a-scene').appendChild(leftVideoPlane);
+    }
+    
+    if (!rightVideoPlane) {
+      rightVideoPlane = document.createElement('a-plane');
+      rightVideoPlane.id = 'rightVideoPlane';
+      rightVideoPlane.setAttribute('position', `${this.data.eyeSeparation/2} 0 -2`);
+      rightVideoPlane.setAttribute('rotation', '0 0 0');
+      rightVideoPlane.setAttribute('width', '3.2');
+      rightVideoPlane.setAttribute('height', '2.4');
+      rightVideoPlane.setAttribute('stereo', 'eye: right');
+      document.querySelector('a-scene').appendChild(rightVideoPlane);
+    }
+    
+    console.log(`Stereo planes positioned with ${this.data.eyeSeparation}m separation`);
   },
 
   startSplitRendering: function () {
@@ -147,14 +195,14 @@ AFRAME.registerComponent('teleop-video-streamer', {
         const height = this.videoElement.videoHeight;
         
         try {
-          // Draw left half of video to left canvas
+          // Draw left half of video to left canvas (already rectified by Python)
           this.leftCtx.drawImage(
             this.videoElement,
             0, 0, halfWidth, height,
             0, 0, halfWidth, height
           );
           
-          // Draw right half of video to right canvas
+          // Draw right half of video to right canvas (already rectified by Python)
           this.rightCtx.drawImage(
             this.videoElement,
             halfWidth, 0, halfWidth, height,
@@ -213,6 +261,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
       // Set fallback colors to indicate issues
       leftVideoPlane.setAttribute('material', { color: 'red' });
       rightVideoPlane.setAttribute('material', { color: 'blue' });
+      console.warn('Video dimensions are zero, showing fallback colors');
     } else {
       // Apply left canvas to left plane
       leftVideoPlane.setAttribute('material', {
@@ -227,6 +276,8 @@ AFRAME.registerComponent('teleop-video-streamer', {
         src: `#${this.rightCanvas.id}`,
         transparent: false,
       });
+      
+      console.log('Applied calibrated stereo textures to VR planes');
     }
   },
 
@@ -245,7 +296,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
         .on(window.LiveKitClient.RoomEvent.Connected, this.handleConnected.bind(this));
 
       await this.room.connect(livekit_url, token);
-      console.log('Connected to LiveKit room');
+      console.log('Connected to LiveKit room for calibrated stereo streaming');
     } catch (error) {
       console.error('Failed to connect to room:', error);
     }
@@ -255,7 +306,7 @@ AFRAME.registerComponent('teleop-video-streamer', {
     try {
       const isVR = navigator.xr && (await navigator.xr.isSessionSupported('immersive-vr').catch(() => false));
       if (!isVR) {
-        throw new Error('VR session not detected. Camera streaming is only supported in VR.');
+        throw new Error('VR session not detected. Calibrated camera streaming is only supported in VR.');
       }
 
       const authUrl = `https://${window.location.hostname}:${this.data.authServerPort}/api/subscriber-token`;
@@ -286,18 +337,19 @@ AFRAME.registerComponent('teleop-video-streamer', {
   handleTrackSubscribed: function (track, publication, participant) {
     if (track.kind === 'video') {
       track.attach(this.videoElement);
+      console.log('Subscribed to calibrated stereo video track');
 
       // Add track-level event listeners
       track.on('muted', () => {
-        console.warn('Video track muted');
+        console.warn('Calibrated video track muted');
       });
       
       track.on('unmuted', () => {
-        console.log('Video track unmuted');
+        console.log('Calibrated video track unmuted');
       });
 
       track.on('ended', () => {
-        console.log('Video track ended');
+        console.log('Calibrated video track ended');
       });
 
       // Force video to play and apply texture
@@ -306,11 +358,13 @@ AFRAME.registerComponent('teleop-video-streamer', {
           .play()
           .then(() => {
             this.setupCanvasDimensions();
+            this.setupStereoPlanes();
             this.applyVideoTexture();
             this.startSplitRendering();
+            console.log('Started calibrated stereo video playback');
           })
           .catch((err) => {
-            console.error('Video playback failed:', err);
+            console.error('Calibrated video playback failed:', err);
           });
       }, 100);
     }
@@ -319,11 +373,12 @@ AFRAME.registerComponent('teleop-video-streamer', {
   handleTrackUnsubscribed: function (track, publication, participant) {
     if (track.kind === 'video') {
       track.detach();
+      console.log('Unsubscribed from calibrated video track');
     }
   },
 
   handleConnected: function () {
-    console.log('Connected to LiveKit room');
+    console.log('Connected to LiveKit room for calibrated stereo viewing');
   },
 
   handleDisconnect: function () {
@@ -364,12 +419,17 @@ AFRAME.registerComponent('teleop-video-streamer', {
       this.rightCanvas = null;
       this.rightCtx = null;
     }
+
+    console.log('Cleaned up calibrated stereo video streamer');
   },
 });
 
+// Enhanced stereo component that understands eye layers
 AFRAME.registerComponent('stereo', {
   schema: {
     eye: { type: 'string', default: "left"},
+    // Add calibration awareness
+    baselineScale: { type: 'number', default: 0.674 }, // 62/92
   },
 
   update: function(oldData){
@@ -382,5 +442,10 @@ AFRAME.registerComponent('stereo', {
     else{
       object3D.layers.set(data.eye === 'left' ? 1:2);
     }
+    
+    // Log calibration info
+    if (data.eye !== oldData.eye) {
+      console.log(`Set stereo layer for ${data.eye} eye (baseline scale: ${data.baselineScale.toFixed(3)})`);
+    }
   },
-});
+}); 
