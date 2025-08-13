@@ -1,17 +1,19 @@
 # Implementation of Piper robot
-import numpy as np
-
 from dataclasses import dataclass
 from typing import Any
+
+import numpy as np
 
 #
 from .geometry import xyzrpy2transform
 from .piper_sdk_interface import PiperSDKInterface
 
+
 @dataclass
 class PiperConfig:
     port: str
     id: str
+
 
 class Piper:
     config_class = PiperConfig
@@ -82,3 +84,18 @@ class Piper:
 
         self.sdk.set_joint_positions(positions)
         return action
+
+    def get_joint_efforts(self) -> list[float]:
+        efforts = self.sdk.get_joint_efforts()
+        return efforts
+
+    def get_arm_angles(self) -> list[float]:
+        angles = self.get_observation()
+        return [
+            angles.get("joint_0.pos"),
+            angles.get("joint_1.pos"),
+            angles.get("joint_2.pos"),
+            angles.get("joint_3.pos"),
+            angles.get("joint_4.pos"),
+            angles.get("joint_5.pos"),
+        ]

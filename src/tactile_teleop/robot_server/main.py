@@ -8,6 +8,7 @@ import logging
 import multiprocessing as mp
 
 from tactile_teleop.config import config
+from tactile_teleop.robot_server.arm_state_publisher import ArmStatePublisher
 from tactile_teleop.robot_server.camera_streaming.camera_streamer import CameraStreamer
 from tactile_teleop.robot_server.control_loop import ControlLoop
 from tactile_teleop.robot_server.inputs.vr_controllers import VRControllerInputProvider
@@ -38,12 +39,20 @@ async def _run_control_process(room_name: str, participant_name: str, robot_enab
     """
     command_queue = asyncio.Queue()
     controllers = VRControllerInputProvider(command_queue, config)
-    control_loop = ControlLoop(config, robot_enabled, visualize)
+
+    # Create and start arm state publisher
+    arm_state_publisher = ArmStatePublisher(config)
+    arm_state_publisher_task = asyncio.create_task(
+        arm_state_publisher.start(room_name=room_name, participant_name=config.arm_state_publisher_participant)
+    )
+
+    # Create control loop with arm state publisher
+    control_loop = ControlLoop(config, robot_enabled, visualize, arm_state_publisher)
 
     controllers_task = asyncio.create_task(controllers.start(room_name=room_name, participant_name=participant_name))
     control_loop_task = asyncio.create_task(control_loop.run(command_queue))
 
-    await asyncio.gather(controllers_task, control_loop_task)
+    await asyncio.gather(controllers_task, control_loop_task, arm_state_publisher_task)
 
 
 async def main():

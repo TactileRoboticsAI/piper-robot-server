@@ -356,3 +356,24 @@ class RobotInterface:
             "left_arm_obs": self.left_robot.get_observation() if self.left_robot else None,
             "right_arm_obs": self.right_robot.get_observation() if self.right_robot else None,
         }
+
+    def get_endeffector_force(self, arm: str) -> float:
+        """Get endeffector force for specified arm."""
+        if arm == "left":
+            if self.left_robot is None:
+                joint_angles = np.zeros(NUM_JOINTS - 1)
+                joint_efforts = np.zeros(NUM_JOINTS - 1)
+            else:
+                joint_angles = self.left_robot.get_arm_angles()
+                joint_efforts = self.left_robot.get_joint_efforts()
+            return self.ik_solvers[arm].get_endeffector_force(joint_angles, joint_efforts)
+        elif arm == "right":
+            if self.right_robot is None:
+                joint_angles = np.zeros(NUM_JOINTS - 1)
+                joint_efforts = np.zeros(NUM_JOINTS - 1)
+            else:
+                joint_angles = self.right_robot.get_arm_angles()
+                joint_efforts = self.right_robot.get_joint_efforts()
+            return self.ik_solvers[arm].get_endeffector_force(joint_angles, joint_efforts)
+        else:
+            raise ValueError(f"Invalid arm: {arm}")

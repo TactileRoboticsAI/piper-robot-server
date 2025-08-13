@@ -370,3 +370,61 @@ class Arm_IK:
         )
         end_pose = np.dot(end_pose, self.last_matrix)
         return matrix_to_xyzrpy(end_pose)
+
+    def get_endeffector_force(self, joint_angles: np.ndarray, joint_efforts: np.ndarray) -> float:
+        """
+        Compute the end-effector external contact force magnitude using static assumption.
+
+        This function assumes the robot is in static equilibrium and computes the external
+        contact force by transforming joint torques to Cartesian forces using the Jacobian,
+        then subtracting the gravitational component.
+
+        Args:
+            joint_efforts: Array of joint torques/efforts [N⋅m] for the 6 joints
+
+        Returns:
+            Magnitude of external contact force [N]
+        """
+        # Ensure we have the correct number of joint efforts (6 for the reduced model)
+        if len(joint_efforts) != self.reduced_robot.model.nq:
+            raise ValueError(f"Expected {self.reduced_robot.model.nq} joint efforts, got {len(joint_efforts)}")
+
+        # Get current joint configuration (use last known configuration)
+        q = joint_angles
+
+        # Update robot kinematics and dynamics
+        pin.forwardKinematics(self.reduced_robot.model, self.reduced_robot.data, q)
+        pin.updateFramePlacements(self.reduced_robot.model, self.reduced_robot.data)
+
+        # Compute the Jacobian for the end-effector frame
+        pin.computeJointJacobians(self.reduced_robot.model, self.reduced_robot.data, q)
+        J = pin.getFrameJacobian(
+            self.reduced_robot.model, self.reduced_robot.data, self.gripper_id, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED
+        )
+
+        # Extract the linear part of the Jacobian (first 3 rows for translation)
+        J_linear = J[:3, :]
+
+        # Compute gravitational torques
+        pin.computeGeneralizedGravity(self.reduced_robot.model, self.reduced_robot.data, q)
+        tau_gravity = self.reduced_robot.data.g
+
+        # Compute net torques (measured torques minus gravity compensation)
+        tau_net = joint_efforts - tau_gravity
+
+        # Transform joint torques to Cartesian forces using the transpose of the Jacobian
+        # F = (J^T)^(-1) * tau, but since J^T is not square, we use the pseudo-inverse
+        try:
+            # Use the Moore-Penrose pseudo-inverse for the transformation
+            J_linear_pinv = np.linalg.pinv(J_linear.T)
+            f_external = J_linear_pinv @ tau_net
+
+            # Compute the magnitude of the external force vector
+            force_magnitude = np.linalg.norm(f_external)
+
+            return float(force_magnitude)
+
+        except np.linalg.LinAlgError:
+            # If Jacobian is singular or near-singular, return 0
+            logger.warning("Singular Jacobian encountered in force computation")
+            return 0.0

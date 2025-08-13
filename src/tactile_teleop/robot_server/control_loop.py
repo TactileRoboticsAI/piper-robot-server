@@ -2,7 +2,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
 
 import numpy as np
 
@@ -22,16 +22,24 @@ class ArmState:
     origin_transform: np.ndarray | None = None
     target_transform: np.ndarray | None = None
     gripper_closed: bool = True
+    endeffector_force_magnitude: float = 0.0
 
 
 class ControlLoop:
     """Control loop for the teleoperation system."""
 
-    def __init__(self, config: TelegripConfig, robot_enabled: bool = False, visualize: bool = False):
+    def __init__(
+        self,
+        config: TelegripConfig,
+        robot_enabled: bool = False,
+        visualize: bool = False,
+        arm_state_publisher: Optional["ArmStatePublisher"] = None,
+    ):
         self.config = config
         self.robot_interface = RobotInterface(config, robot_enabled)
         self.robot_enabled = robot_enabled
         self.visualize = visualize
+        self.arm_state_publisher = arm_state_publisher
 
     def update_arm_state(self, goals: List[ControlGoal], arm_state: ArmState) -> ArmState:
         """Process a list of control goals and update the arm states."""
@@ -85,7 +93,7 @@ class ControlLoop:
             current_gripper = 0.0 if left_arm.gripper_closed else 0.07
             if not is_collision:
                 self.robot_interface.update_arm_angles("left", np.concatenate([ik_solution, [current_gripper]]))
-
+        left_arm.endeffector_force_magnitude = self.robot_interface.get_endeffector_force("left")
         # Right arm IK
         if right_arm.target_transform is not None:
             ik_solution, is_collision = self.robot_interface.solve_ik(
@@ -94,6 +102,7 @@ class ControlLoop:
             current_gripper = 0.0 if right_arm.gripper_closed else 0.07
             if not is_collision:
                 self.robot_interface.update_arm_angles("right", np.concatenate([ik_solution, [current_gripper]]))
+        right_arm.endeffector_force_magnitude = self.robot_interface.get_endeffector_force("right")
 
         ik_time = time.perf_counter() - start_time_ik
 
@@ -104,12 +113,11 @@ class ControlLoop:
         send_time = time.perf_counter() - start_time_send
 
         total_time = time.perf_counter() - start_time_total
-        overhead_time = total_time - ik_time - send_time
 
         # # # Print all at once to minimize timing impact
         # logger.debug(
         #     f"IK: {ik_time*1000:.1f}ms, CAN: {send_time*1000:.1f}ms, "
-        #     f"Overhead: {overhead_time*1000:.1f}ms, Total: {total_time*1000:.1f}ms"
+        #     f"Overhead: {total_time - ik_time - send_time*1000:.1f}ms, Total: {total_time*1000:.1f}ms"
         # )
 
     async def run(self, command_queue: asyncio.Queue):
@@ -148,12 +156,18 @@ class ControlLoop:
             self.update_robot(left_arm, right_arm)
             robot_time = time.perf_counter() - robot_start
 
+            # Publish arm state observations to VR
+            if self.arm_state_publisher:
+                try:
+                    await self.arm_state_publisher.publish_arm_state(left_arm, right_arm)
+                except Exception as e:
+                    logger.error(f"Error publishing arm state: {e}")
+
             sleep_start = time.perf_counter()
             await asyncio.sleep(0.001)
             sleep_time = time.perf_counter() - sleep_start
 
             total_time = time.perf_counter() - iteration_start
-            overhead_time = total_time - commands_time - robot_time - sleep_time
 
             # # Single consolidated logging statement
             # logger.debug(
@@ -161,7 +175,7 @@ class ControlLoop:
             #     f"Cmd: {commands_time*1000:.1f}ms | "
             #     f"Robot: {robot_time*1000:.1f}ms | "
             #     f"Sleep: {sleep_time*1000:.1f}ms | "
-            #     f"Overhead: {overhead_time*1000:.1f}ms"
+            #     f"Overhead: {total_time - commands_time - robot_time - sleep_time*1000:.1f}ms"
             #     "\n================================================================================="
             # )
 

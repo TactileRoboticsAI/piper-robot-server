@@ -95,3 +95,19 @@ class PiperSDKInterface:
 
     def disconnect(self):
         self.piper.DisconnectPort()
+
+    def get_joint_efforts(self) -> list[float]:
+        """
+        Returns the current joint efforts as a sequence of floats.
+
+        Returns:
+        Sequence[float]: Joint efforts in Nm.
+        """
+        return [
+            self.piper.GetArmHighSpdInfoMsgs().motor_1.effort / 1e3,
+            self.piper.GetArmHighSpdInfoMsgs().motor_2.effort / 1e3,
+            self.piper.GetArmHighSpdInfoMsgs().motor_3.effort / 1e3,
+            self.piper.GetArmHighSpdInfoMsgs().motor_4.effort / 1e3,
+            self.piper.GetArmHighSpdInfoMsgs().motor_5.effort / 1e3,
+            self.piper.GetArmHighSpdInfoMsgs().motor_6.effort / 1e3,
+        ]

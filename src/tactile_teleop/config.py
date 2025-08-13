@@ -227,6 +227,7 @@ class TelegripConfig:
     controllers_processing_participant: str = "controllers-processing"
     controllers_publishing_participant: str = "controllers-publishing"
     vr_viewer_participant: str = "vr-viewer"
+    arm_state_publisher_participant: str = "arm-state-publisher"
     vr_viewer_debug: bool = True
 
     # Stereo Video Configuration

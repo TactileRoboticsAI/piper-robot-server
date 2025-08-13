@@ -11,15 +11,12 @@ import time
 from typing import Dict, Optional
 
 import numpy as np
-
 from livekit import rtc
 
-from tactile_teleop.livekit_auth import generate_token
 from tactile_teleop.config import TelegripConfig
-
+from tactile_teleop.livekit_auth import generate_token
 from tactile_teleop.robot_server.core.geometry import pose2transform
 from tactile_teleop.robot_server.inputs.base import BaseInputProvider, ControlGoal, EventType
-
 
 logger = logging.getLogger(__name__)
 
@@ -45,32 +42,32 @@ class VRControllerState:
         self.grip_active = False
         self.origin_transform = None
         self.current_transform = None
-        
+
 
 class VRControllerInputProvider(BaseInputProvider):
     """Input provider for VR controllers."""
 
     def __init__(self, command_queue: asyncio.Queue, config: TelegripConfig):
-        self.logger = logging.getLogger(__name__)   
+        self.logger = logging.getLogger(__name__)
         super().__init__(command_queue)
         self.config = config
 
         # Track asynchronous tasks created for packet handling
         self._data_tasks: set[asyncio.Task] = set()
-        
+
         # Controller states
         self.left_controller = VRControllerState("left")
         self.right_controller = VRControllerState("right")
-        
+
         # Simple frequency tracking
         self.msg_count = 0
         self.start_time = None
         self._stats_lock = asyncio.Lock()
         self.data_packet_log_counter = 0
-        
+
     async def start(self, room_name: str, participant_name: str):
         self.logger.info("Connecting to LiveKit room")
-        
+
         # Check environment variables
         if not LIVEKIT_URL:
             self.logger.error("LIVEKIT_URL environment variables must be set")
@@ -83,16 +80,16 @@ class VRControllerInputProvider(BaseInputProvider):
         except Exception as e:
             self.logger.error(f"Failed to generate token: {e}", exc_info=True)
             return
-        
+
         self.room = rtc.Room()
-        
+
         # event handlers
         @self.room.on("participant_connected")
         def on_participant_connected(participant: rtc.RemoteParticipant):
             self.logger.info(f"👤 Participant connected {participant.sid}, {participant.identity}")
             if participant.identity == "controllers-publishing":
                 self.logger.info("🎮 VR Controller participant connected - ready to receive data!")
-            
+
         @self.room.on("participant_disconnected")
         def on_participant_disconnected(participant: rtc.RemoteParticipant):
             self.logger.info(f"👤 Participant disconnected {participant.sid}, {participant.identity}")
@@ -100,40 +97,46 @@ class VRControllerInputProvider(BaseInputProvider):
         @self.room.on("data_received")
         def on_data_received(data: rtc.DataPacket):
             participant_id = data.participant.identity if data.participant else "unknown"
-            topic = getattr(data, 'topic', 'no-topic') if hasattr(data, 'topic') else 'no-topic'
-            
+            topic = getattr(data, "topic", "no-topic") if hasattr(data, "topic") else "no-topic"
+
             # Log every 500th raw data packet
             self.data_packet_log_counter += 1
-            if self.data_packet_log_counter % 500 == 0:  
-                self.logger.info(f"📨 Received data packet #{self.data_packet_log_counter} from {participant_id}: {len(data.data)} bytes, topic: {topic}")
-            
+            if self.data_packet_log_counter % 500 == 0:
+                self.logger.info(
+                    f"📨 Received data packet #{self.data_packet_log_counter} from {participant_id}: {len(data.data)} bytes, topic: {topic}"
+                )
+
             task = asyncio.create_task(self._handle_data_packet(data))
-            
+
             # Keep track of outstanding packet-processing tasks so we can cancel them on shutdown
             self._data_tasks.add(task)
             task.add_done_callback(self._data_tasks.discard)
-            
+
         # Add a test to verify data_received handler is registered
         self.logger.info("🔧 Data packet handler registered")
 
         # connect to livekit room
         try:
             await self.room.connect(LIVEKIT_URL, lk_token)
-            self.logger.info(f"(VRControllerInputProvider) ✅ Connected to LiveKit room {room_name} as {participant_name}")
-            
+            self.logger.info(
+                f"(VRControllerInputProvider) ✅ Connected to LiveKit room {room_name} as {participant_name}"
+            )
+
             # Log room state
             self.logger.info(f"📊 Room participants: {len(self.room.remote_participants)}")
             for participant in self.room.remote_participants.values():
                 self.logger.info(f"  - {participant.identity} ({participant.sid})")
             while True:
-                await asyncio.sleep(5) # livekit room stay alive signal (less frequent)
-                self.logger.debug(f"(VRControllerInputProvider) 💓 connection alive - Remote participants: {len(self.room.remote_participants)}")
+                await asyncio.sleep(5)  # livekit room stay alive signal (less frequent)
+                self.logger.debug(
+                    f"(VRControllerInputProvider) 💓 connection alive - Remote participants: {len(self.room.remote_participants)}"
+                )
         except Exception as e:
             self.logger.error(f"Failed to connect to LiveKit: {e}")
             return
         finally:
             await self.room.disconnect()
-        
+
     async def stop(self):
         """Gracefully stop the input provider and cancel outstanding tasks."""
         self.logger.info("(VRControllerInputProvider) Disconnecting from LiveKit room")
@@ -147,12 +150,12 @@ class VRControllerInputProvider(BaseInputProvider):
 
         if hasattr(self, "room") and self.room:
             await self.room.disconnect()
-         
+
     async def _handle_data_packet(self, packet: rtc.DataPacket) -> None:
         """Handle data packet coming from LiveKit."""
         processing_start = time.perf_counter()
         try:
-            payload = json.loads(packet.data.decode('utf-8'))
+            payload = json.loads(packet.data.decode("utf-8"))
             await self._process_controller_data(payload)
         except json.JSONDecodeError:
             self.logger.warning(f"Received non-JSON message: {packet.data}")
@@ -169,40 +172,46 @@ class VRControllerInputProvider(BaseInputProvider):
                 elif self.msg_count % 100 == 0:
                     elapsed = time.perf_counter() - self.start_time
                     freq = self.msg_count / elapsed if elapsed else 0.0
-                    self.logger.debug(f"(VRControllerInputProvider) 📊 Message frequency: {freq:.1f} Hz ({self.msg_count} msgs)")
+                    self.logger.debug(
+                        f"(VRControllerInputProvider) 📊 Message frequency: {freq:.1f} Hz ({self.msg_count} msgs)"
+                    )
                     self.msg_count = 0
                     self.start_time = time.perf_counter()
             # log processing latency outside the lock – purely diagnostic (less frequently)
-            if hasattr(self, '_timing_log_counter'):
+            if hasattr(self, "_timing_log_counter"):
                 self._timing_log_counter += 1
             else:
                 self._timing_log_counter = 1
-                
+
             if self._timing_log_counter % 200 == 0:  # Log timing every 200 messages
                 self.logger.debug(
                     f"(VRControllerInputProvider) 🕒 VR message processing time: {(time.perf_counter() - processing_start)*1000:.1f}ms"
                 )
-            
+
     async def _process_controller_data(self, data: Dict):
         """Process incoming VR controller data."""
         # Only log detailed data when buttons are active to reduce noise
         left_data = data.get("leftController", {})
         right_data = data.get("rightController", {})
-        
+
         left_active = left_data.get("gripActive", False) or left_data.get("trigger", 0) > 0.5
         right_active = right_data.get("gripActive", False) or right_data.get("trigger", 0) > 0.5
-        
+
         if left_active or right_active:
-            self.logger.info(f"(VRControllerInputProvider) 🎮 Controller ACTIVE - Left: grip={left_data.get('gripActive')}, trigger={left_data.get('trigger'):.1f} | Right: grip={right_data.get('gripActive')}, trigger={right_data.get('trigger'):.1f}")
+            self.logger.info(
+                f"(VRControllerInputProvider) 🎮 Controller ACTIVE - Left: grip={left_data.get('gripActive')}, trigger={left_data.get('trigger'):.1f} | Right: grip={right_data.get('gripActive')}, trigger={right_data.get('trigger'):.1f}"
+            )
         else:
             # Only log every 100th message when controllers are idle
-            if hasattr(self, '_idle_log_counter'):
+            if hasattr(self, "_idle_log_counter"):
                 self._idle_log_counter += 1
             else:
                 self._idle_log_counter = 1
-                
+
             if self._idle_log_counter % 100 == 0:
-                self.logger.debug(f"(VRControllerInputProvider) 🎮 Controllers idle (message #{self._idle_log_counter})")
+                self.logger.debug(
+                    f"(VRControllerInputProvider) 🎮 Controllers idle (message #{self._idle_log_counter})"
+                )
 
         # Handle new dual controller format
         if "leftController" in data and "rightController" in data:
@@ -259,7 +268,9 @@ class VRControllerInputProvider(BaseInputProvider):
         trigger_active = trigger > 0.5
         if trigger_active != controller.trigger_active:
             controller.trigger_active = trigger_active
-            self.logger.info(f"(VRControllerInputProvider) 🎯 {hand.upper()} trigger {'PRESSED' if trigger_active else 'RELEASED'} - sending gripper goal")
+            self.logger.info(
+                f"(VRControllerInputProvider) 🎯 {hand.upper()} trigger {'PRESSED' if trigger_active else 'RELEASED'} - sending gripper goal"
+            )
 
             # Send gripper control goal - do not specify mode to avoid interfering with position control
             # Reverse behavior: gripper open by default, closes when trigger pressed
@@ -353,6 +364,6 @@ class VRControllerInputProvider(BaseInputProvider):
         )
         await self.send_goal(goal)
 
-        self.logger.info(f"(VRControllerInputProvider) 🔓 {hand.upper()} reset button released - going to initial position")
-        
-    
+        self.logger.info(
+            f"(VRControllerInputProvider) 🔓 {hand.upper()} reset button released - going to initial position"
+        )
