@@ -107,12 +107,11 @@ class ArmStatePublisher:
             await self.room.local_participant.publish_data(
                 encoded_data,
                 reliable=True,
-                destination_identities=[self.config.vr_viewer_participant],
+                destination_identities=[self.config.arm_state_subscriber_participant],
                 topic="arm-state-observations",
             )
 
             self.last_publish_time = current_time
-            self.logger.debug(f"📤 Published arm state data: {len(json_data)} bytes")
 
         except Exception as e:
             self.logger.error(f"Failed to publish arm state data: {e}", exc_info=True)

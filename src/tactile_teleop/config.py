@@ -223,11 +223,12 @@ class TelegripConfig:
 
     # LiveKit Configurations
     livekit_room: str = "robot-vr-teleop-room"
+    vr_viewer_participant: str = "vr-viewer"
     camera_streamer_participant: str = "camera-streamer"
     controllers_processing_participant: str = "controllers-processing"
     controllers_publishing_participant: str = "controllers-publishing"
-    vr_viewer_participant: str = "vr-viewer"
     arm_state_publisher_participant: str = "arm-state-publisher"
+    arm_state_subscriber_participant: str = "arm-state-subscriber"
     vr_viewer_debug: bool = True
 
     # Stereo Video Configuration

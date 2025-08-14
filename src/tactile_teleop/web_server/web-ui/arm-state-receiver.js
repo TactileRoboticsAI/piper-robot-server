@@ -19,14 +19,14 @@ AFRAME.registerComponent('arm-state-receiver', {
   initializeAsyncWithConfig: async function () {
     // defaults, if loading from backend fails
     let roomName = 'robot-vr-teleop-room';
-    let participantIdentity = 'vr-viewer';
+    let participantIdentity = 'arm-state-subscriber';
     let config = null;
 
     try {
       console.log('🔧 Loading LiveKit config for arm state receiver...');
       config = await window.LiveKitUtils.loadLiveKitConfig();
       roomName = config.livekit_room;
-      participantIdentity = config.vr_viewer_participant;
+      participantIdentity = config.arm_state_subscriber_participant;
       console.log('✅ Loaded LiveKit config for arm state receiver:', config);
       console.log('🏠 (for arm state) Using roomName:', roomName);
       console.log(
@@ -173,27 +173,3 @@ AFRAME.registerComponent('arm-state-receiver', {
     return (Date.now() - this.armStateData.last_update) < maxAgeMs;
   }
 });
-
-// Auto-add the component to the scene when DOM is loaded
-document.addEventListener('DOMContentLoaded', (event) => {
-  const scene = document.querySelector('a-scene');
-  
-  if (scene) {
-    // Add arm-state-receiver component when scene is loaded
-    console.log('🔄 Scene loaded status for arm state receiver:', scene.hasLoaded);
-    if (scene.hasLoaded) {
-      scene.setAttribute('arm-state-receiver', '');
-      console.log('✅ arm-state-receiver component added immediately.');
-    } else {
-      console.log('⏳ Waiting for scene to load for arm state receiver...');
-      scene.addEventListener('loaded', () => {
-        scene.setAttribute('arm-state-receiver', '');
-        console.log('✅ arm-state-receiver component added after scene loaded.');
-      });
-    }
-  } else {
-    console.error('A-Frame scene not found for arm state receiver!');
-  }
-  
-  console.log('🤖 Arm State Receiver initialized and ready.');
-}); 
