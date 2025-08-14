@@ -74,6 +74,14 @@ window.LiveKitUtils = {
           },
         );
 
+      // Only add DataReceived handler if component has the method
+      if (component.handleDataReceived && typeof component.handleDataReceived === 'function') {
+        this.room.on(
+          window.LiveKitClient.RoomEvent.DataReceived,
+          component.handleDataReceived.bind(component),
+        );
+      }
+
       this.logToVR(
         `Connecting to room with livekit url: ${livekit_url} and token: ${token} (room name: ${roomName})`,
       );

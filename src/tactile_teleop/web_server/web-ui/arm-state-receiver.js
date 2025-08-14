@@ -98,6 +98,18 @@ AFRAME.registerComponent('arm-state-receiver', {
     }
   },
 
+
+  handleDataReceived: function (data, participant, kind, topic) {
+    console.log(`📨 DEBUG: Data received - Topic: "${topic}", Kind: "${kind}", Participant: ${participant?.identity || 'unknown'}, Data size: ${data?.byteLength || 0} bytes`);
+    
+    if (topic === 'arm-state-observations') {
+      console.log('🎯 DEBUG: Arm state data topic matched, calling handleArmStateData');
+      this.handleArmStateData(data, participant);
+    } else {
+      console.log(`🔍 DEBUG: Ignoring data with topic "${topic}" (not arm-state-observations)`);
+    }
+  },
+
   // --- LiveKit Event Handlers ---
   handleTrackSubscribed: function (track, publication, participant) {
     window.LiveKitUtils.logToVR(
@@ -114,15 +126,6 @@ AFRAME.registerComponent('arm-state-receiver', {
   handleConnected: function () {
     window.LiveKitUtils.logToVR('Arm state receiver - Connected to LiveKit room');
     
-    // Set up data channel listener for arm state observations
-    if (window.LiveKitUtils.room) {
-      window.LiveKitUtils.room.on('dataReceived', (data, participant, kind, topic) => {
-        if (topic === 'arm-state-observations') {
-          this.handleArmStateData(data, participant);
-        }
-      });
-      console.log('📡 Set up arm state data channel listener');
-    }
   },
 
   handleDisconnect: function () {
