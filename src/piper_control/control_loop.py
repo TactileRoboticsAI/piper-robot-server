@@ -35,7 +35,18 @@ class ControlLoop:
         self.robot_interface = RobotInterface(config, robot_enabled)
         self.robot_enabled = robot_enabled
         self.visualize = visualize
-        self.api = TactileAPI(api_key=os.getenv("TACTILE_API_KEY"), robot_name=os.getenv("ROBOT_NAME"))
+        self.is_running = False
+        
+        # Validate required environment variables
+        api_key = os.getenv("TACTILE_API_KEY")
+        robot_name = os.getenv("ROBOT_NAME")
+        
+        if not api_key:
+            raise ValueError("TACTILE_API_KEY environment variable is required")
+        if not robot_name:
+            raise ValueError("ROBOT_NAME environment variable is required")
+            
+        self.api = TactileAPI(api_key=api_key, robot_name=robot_name)
 
     def update_arm_state(self, arm_goal, arm_state: ArmState) -> ArmState:
         if arm_goal.reset_to_init:
@@ -89,9 +100,9 @@ class ControlLoop:
         send_time = time.perf_counter() - start_time_send
 
         total_time = time.perf_counter() - start_time_total
-        overhead_time = total_time - ik_time - send_time
-
+        
         # # # Print all at once to minimize timing impact
+        # overhead_time = total_time - ik_time - send_time
         # logger.debug(
         #     f"IK: {ik_time*1000:.1f}ms, CAN: {send_time*1000:.1f}ms, "
         #     f"Overhead: {overhead_time*1000:.1f}ms, Total: {total_time*1000:.1f}ms"
@@ -105,55 +116,84 @@ class ControlLoop:
         await self.api.connect_vr_controller()
         if self.robot_enabled:
             try:
-                self.robot_interface.connect()
-            except Exception as e:
-                logger.error(f"Error connecting to robot: {e}")
-                return
-            finally:
-                self.robot_enabled = (
+                connection_success = self.robot_interface.connect()
+                self.robot_enabled = connection_success and (
                     self.robot_interface.left_arm_connected and self.robot_interface.right_arm_connected
                 )
+            except Exception as e:
+                logger.error(f"Error connecting to robot: {e}")
+                self.robot_enabled = False
+                return
         if self.robot_enabled:
             self.robot_interface.return_to_initial_position()
 
-        while True:
-            iteration_start = time.perf_counter()
-            commands_start = time.perf_counter()
+        self.is_running = True
+        while self.is_running:
+            try:
+                iteration_start = time.perf_counter()
+                commands_start = time.perf_counter()
 
-            commands_time = time.perf_counter() - commands_start
+                # Get controller goals from API
+                try:
+                    left_arm_goal = await self.api.get_controller_goal("left")
+                    right_arm_goal = await self.api.get_controller_goal("right")
+                except Exception as e:
+                    logger.error(f"Error getting controller goals: {e}")
+                    await asyncio.sleep(0.01)
+                    continue
+                
+                commands_time = time.perf_counter() - commands_start
+                
+                # Validate arm goals before processing
+                if left_arm_goal is not None:
+                    left_arm = self.update_arm_state(left_arm_goal, left_arm)
+                if right_arm_goal is not None:
+                    right_arm = self.update_arm_state(right_arm_goal, right_arm)
 
-            # Get controller goals from API
-            left_arm_goal = await self.api.get_controller_goal("left")
-            right_arm_goal = await self.api.get_controller_goal("right")
-            
-            
-            left_arm = self.update_arm_state(left_arm_goal, left_arm)
-            right_arm = self.update_arm_state(right_arm_goal, right_arm)
+                # Simulates blocking robot communication
+                robot_start = time.perf_counter()
+                self.update_robot(left_arm, right_arm)
+                robot_time = time.perf_counter() - robot_start
 
-            # Simulates blocking robot communication
-            robot_start = time.perf_counter()
-            self.update_robot(left_arm, right_arm)
-            robot_time = time.perf_counter() - robot_start
+                sleep_start = time.perf_counter()
+                await asyncio.sleep(0.001)
+                sleep_time = time.perf_counter() - sleep_start
 
-            sleep_start = time.perf_counter()
-            await asyncio.sleep(0.001)
-            sleep_time = time.perf_counter() - sleep_start
+                total_time = time.perf_counter() - iteration_start
+                # overhead_time = total_time - commands_time - robot_time - sleep_time
 
-            total_time = time.perf_counter() - iteration_start
-            overhead_time = total_time - commands_time - robot_time - sleep_time
-
-            # # Single consolidated logging statement
-            # logger.debug(
-            #     f"Loop: {total_time*1000:.1f}ms ({1/total_time:.1f}Hz) | "
-            #     f"Cmd: {commands_time*1000:.1f}ms | "
-            #     f"Robot: {robot_time*1000:.1f}ms | "
-            #     f"Sleep: {sleep_time*1000:.1f}ms | "
-            #     f"Overhead: {overhead_time*1000:.1f}ms"
-            #     "\n================================================================================="
-            # )
+                # # Single consolidated logging statement
+                # logger.debug(
+                #     f"Loop: {total_time*1000:.1f}ms ({1/total_time:.1f}Hz) | "
+                #     f"Cmd: {commands_time*1000:.1f}ms | "
+                #     f"Robot: {robot_time*1000:.1f}ms | "
+                #     f"Sleep: {sleep_time*1000:.1f}ms | "
+                #     f"Overhead: {overhead_time*1000:.1f}ms"
+                #     "\n================================================================================="
+                # )
+                
+            except KeyboardInterrupt:
+                logger.info("Keyboard interrupt received in control loop")
+                break
+            except Exception as e:
+                logger.error(f"Error in control loop iteration: {e}")
+                await asyncio.sleep(0.01)
+                continue
 
     async def stop(self):
         """Stop the control loop."""
-        await self.api.disconnect_vr_controller()
+        logger.info("Stopping control loop...")
+        self.is_running = False
+        
+        try:
+            await self.api.disconnect_vr_controller()
+        except Exception as e:
+            logger.error(f"Error disconnecting VR controller: {e}")
+            
         if self.robot_enabled:
-            self.robot_interface.disconnect()
+            try:
+                self.robot_interface.disconnect()
+            except Exception as e:
+                logger.error(f"Error disconnecting robot: {e}")
+                
+        logger.info("Control loop stopped")
