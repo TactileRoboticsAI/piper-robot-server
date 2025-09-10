@@ -18,6 +18,7 @@ dependencies = [
     "python-dotenv",
     "meshcat",
     "piper_sdk==0.3.3",
+    "tactile-teleop-sdk @ git+ssh://git@github.com/TactileRoboticsAI/tactile-teleop-python-sdk.git",
 ]
 
 requires-python = ">=3.8"
