@@ -1,13 +1,15 @@
 import asyncio
 import logging
 import os
-from typing import Optional
-
 import cv2
+
+from typing import Optional
 from dotenv import load_dotenv
+
 from tactile_teleop import TactileAPI
 
-from piper_teleop.robot_server.camera_streaming import DualCameraOpenCV
+from camera_streaming.camera_adapters.dual_camera_opencv import DualCameraOpenCV
+from camera_streaming.utils import crop_stereo_edges
 
 # Load environment variables from the project root
 load_dotenv()
@@ -15,7 +17,7 @@ load_dotenv()
 LIVEKIT_URL = os.getenv("LIVEKIT_URL")
 
 
-class CameraStreamer:
+class CameraLoop:
     def __init__(
         self,
         camera_config: dict,
@@ -32,18 +34,6 @@ class CameraStreamer:
         # Necessary for cropping out monocular zones
         self.edge_crop_pixels = self.camera.edge_crop_pixels
 
-    def crop_stereo_edges(self, frame_left, frame_right):
-        """
-        Crop the outer edges of stereo frames to remove monocular zones.
-        Removes left edge of left frame and right edge of right frame.
-        """
-        # Crop left edge from left frame (remove leftmost pixels)
-        cropped_left = frame_left[:, self.edge_crop_pixels :]
-
-        # Crop right edge from right frame (remove rightmost pixels)
-        cropped_right = frame_right[:, : -self.edge_crop_pixels]
-
-        return cropped_left, cropped_right
 
     async def _stop_camera_loop(self):
         self.is_running = False
@@ -70,7 +60,7 @@ class CameraStreamer:
                 continue
             try:
                 # Crop outer edges to remove monocular zones
-                cropped_left, cropped_right = self.crop_stereo_edges(frame_left, frame_right)
+                cropped_left, cropped_right = crop_stereo_edges(frame_left, frame_right, self.edge_crop_pixels)
                 await self.api.send_stereo_frame(cv2.hconcat([cropped_left, cropped_right]))
 
             except Exception as e:

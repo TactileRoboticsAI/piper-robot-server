@@ -13,11 +13,11 @@ from typing import Any, Tuple
 import numpy as np
 import pinocchio as pin
 
-from piper_teleop.config import NUM_JOINTS, TelegripConfig
+from config import NUM_JOINTS, TelegripConfig
 
-from .geometry import transform2pose, xyzrpy2transform
-from .kinematics import Arm_IK
-from .piper import Piper, PiperConfig
+from utilities.geometry import transform2pose, xyzrpy2transform
+from .arm_kinematics import Arm_IK
+from .piper_api import Piper, PiperConfig
 
 logger = logging.getLogger(__name__)
 

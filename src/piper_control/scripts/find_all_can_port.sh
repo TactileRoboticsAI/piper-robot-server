@@ -1,3 +1,5 @@
+#!/bin/bash
+
 # 检查 ethtool 是否已安装
 if ! dpkg -l | grep -q "ethtool"; then
     echo "\e[31m错误: 系统中未检测到 ethtool。\e[0m"

@@ -3,7 +3,7 @@ requires = ["setuptools >= 61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "piper_teleop"
+name = "piper_robot_server"
 version = "1.0.0"
 description = "Accurate and High Throughput Remote Teleoperation Control System"
 authors = [
@@ -24,6 +24,7 @@ dependencies = [
     "python-dotenv",
     "fastapi",
     "uvicorn[standard]",
+    "tactile-teleop-python-sdk @ git+ssh://git@github.com/TactileRoboticsAI/tactile-teleop-python-sdk.git",
 ]
 
 requires-python = ">=3.8"
@@ -37,21 +38,8 @@ dev = [
     "mypy",
 ]
 
-[project.scripts]
-robotserver = "piper_teleop.robot_server.main:main_cli"
-webserver = "piper_teleop.web_server.main:main_cli"
-
-
-[project.urls]
-Homepage = "https://github.com/your-username/vr_so100_teleoperation"
-Repository = "https://github.com/your-username/vr_so100_teleoperation"
-
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.setuptools.package-data]
-"piper_teleop.web_server" = ["web-ui/**/*"]
-"piper_teleop.robot_server" = ["camera_streaming/calibration/*"] 
 
 [tool.black]
 line-length = 120

@@ -1,15 +1,14 @@
 import asyncio
 import logging
 import time
-from dataclasses import dataclass
-from typing import Optional
-
 import numpy as np
 
-from piper_teleop.config import TelegripConfig
+from dataclasses import dataclass
+
+from config import TelegripConfig
 from tactile_teleop import TactileAPI
 
-from .core.geometry import xyzrpy2transform
+from utilities.geometry import xyzrpy2transform
 from .core.robot_interface import RobotInterface
 
 logger = logging.getLogger(__name__)
@@ -119,8 +118,11 @@ class ControlLoop:
 
             commands_time = time.perf_counter() - commands_start
 
+            # Get controller goals from API
             left_arm_goal = await self.api.get_controller_goal("left")
             right_arm_goal = await self.api.get_controller_goal("right")
+            
+            
             left_arm = self.update_arm_state(left_arm_goal, left_arm)
             right_arm = self.update_arm_state(right_arm_goal, right_arm)
 

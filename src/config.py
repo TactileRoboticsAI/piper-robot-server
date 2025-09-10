@@ -5,13 +5,12 @@ Loads configuration from config.yaml file with fallback to default values.
 
 import logging
 import os
-from dataclasses import dataclass, field
-from pathlib import Path
-
 import cv2
 import yaml
 
-from piper_teleop.utils import get_absolute_path
+from dataclasses import dataclass, field
+from pathlib import Path
+from piper_control.utils import get_absolute_path
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +43,7 @@ DEFAULT_CONFIG = {
         "dual_camera_opencv": {
             "type": "dual_camera_opencv",
             "edge_crop_pixels": 60,
-            "calibration_file": "src/piper_teleop/robot_server/camera_streaming/calibration/stereo_calibration_vr_20250804_145002.pkl",
+            "calibration_file": "src/camera_streaming/calibration/stereo_calibration_vr_20250804_145002.pkl",
             "cam_index_left": 4,
             "cam_index_right": 6,
             "cap_backend": cv2.CAP_V4L2,
@@ -231,19 +230,6 @@ class TelegripConfig:
 
     # Stereo Video Configuration
     camera_config: dict = field(default_factory=lambda: _config_data["stereo_video"])
-
-    @property
-    def ssl_files_exist(self) -> bool:
-        """Check if SSL certificate files exist."""
-        cert_path = get_absolute_path(self.certfile)
-        key_path = get_absolute_path(self.keyfile)
-        return cert_path.exists() and key_path.exists()
-
-    def ensure_ssl_certificates(self) -> bool:
-        """Ensure SSL certificates exist, generating them if necessary."""
-        from piper_teleop.utils import ensure_ssl_certificates
-
-        return ensure_ssl_certificates(self.certfile, self.keyfile)
 
     @property
     def urdf_exists(self) -> bool:

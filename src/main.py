@@ -7,9 +7,9 @@ import asyncio
 import logging
 import multiprocessing as mp
 
-from piper_teleop.config import config
-from piper_teleop.robot_server.camera_streaming.camera_streamer import CameraStreamer
-from piper_teleop.robot_server.control_loop import ControlLoop
+from camera_streaming.camera_loop import CameraLoop
+from config import config
+from piper_control.control_loop import ControlLoop
 
 logger = logging.getLogger(__name__)
 
@@ -18,10 +18,10 @@ def _camera_process_wrapper(room_name: str, participant_name: str, camera_config
     """Wrapper to run camera streamer in a separate process with asyncio"""
 
     async def run_camera():
-        camera_streamer = CameraStreamer(
+        camera_loop = CameraLoop(
             camera_config=camera_config,
         )
-        await camera_streamer.start(room_name, participant_name)
+        await camera_loop.start(room_name, participant_name)
 
     asyncio.run(run_camera())
 

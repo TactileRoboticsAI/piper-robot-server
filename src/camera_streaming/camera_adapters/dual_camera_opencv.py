@@ -1,13 +1,12 @@
 import asyncio
 import logging
-import pickle
 
+import pickle
 import cv2
 
-from piper_teleop.robot_server.camera_streaming.base_camera import BaseCamera
+from camera_streaming.camera_adapters.base_camera import BaseCamera
 
 logger = logging.getLogger(__name__)
-
 
 class DualCameraOpenCV(BaseCamera):
     def __init__(self, camera_config: dict):
