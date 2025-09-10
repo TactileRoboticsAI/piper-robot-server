@@ -13,18 +13,10 @@ authors = [
 keywords = ["robotics", "teleoperation", "vr", "robot-control"]
 
 dependencies = [
-    "numpy",
-    "websockets",
-    "pynput",
-    "pybullet",
-    "scipy",
-    "pyyaml",
-    "livekit-api",
     "opencv-python",
+    "pyaml",
     "python-dotenv",
-    "fastapi",
-    "uvicorn[standard]",
-    "tactile-teleop-python-sdk @ git+ssh://git@github.com/TactileRoboticsAI/tactile-teleop-python-sdk.git",
+    "meshcat",
 ]
 
 requires-python = ">=3.8"
