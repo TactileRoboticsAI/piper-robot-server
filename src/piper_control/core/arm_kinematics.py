@@ -13,7 +13,7 @@ import numpy as np
 import pinocchio as pin
 from pinocchio import casadi as cpin
 from pinocchio.visualize import MeshcatVisualizer
-from utilities.kinematics import _make_mesh_paths_absolute, create_transformation_matrix, quaternion_from_matrix, matrix_to_xyzrpy
+from utils.kinematics import _make_mesh_paths_absolute, create_transformation_matrix, quaternion_from_matrix, matrix_to_xyzrpy
 
 logger = logging.getLogger(__name__)
 

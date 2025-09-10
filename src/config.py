@@ -10,7 +10,7 @@ import yaml
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from piper_control.utils import get_absolute_path
+from utils.general import get_absolute_path
 
 logger = logging.getLogger(__name__)
 

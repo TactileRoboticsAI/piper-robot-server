@@ -15,7 +15,7 @@ import pinocchio as pin
 
 from config import NUM_JOINTS, TelegripConfig
 
-from utilities.geometry import transform2pose, xyzrpy2transform
+from utils.geometry import transform2pose, xyzrpy2transform
 from .arm_kinematics import Arm_IK
 from .piper_api import Piper, PiperConfig
 

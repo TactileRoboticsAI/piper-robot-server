@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from config import TelegripConfig
 from tactile_teleop import TactileAPI
 
-from utilities.geometry import xyzrpy2transform
+from utils.geometry import xyzrpy2transform
 from .core.robot_interface import RobotInterface
 
 logger = logging.getLogger(__name__)
