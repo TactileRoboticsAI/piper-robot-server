@@ -6,10 +6,11 @@ import numpy as np
 from dataclasses import dataclass
 
 from config import TelegripConfig
-from tactile_teleop import TactileAPI
 
 from utils.geometry import xyzrpy2transform
 from .core.robot_interface import RobotInterface
+
+from tactile_teleop_sdk import TactileAPI
 
 logger = logging.getLogger(__name__)
 

@@ -6,7 +6,7 @@ import cv2
 from typing import Optional
 from dotenv import load_dotenv
 
-from tactile_teleop import TactileAPI
+from tactile_teleop_sdk import TactileAPI
 
 from camera_streaming.camera_adapters.dual_camera_opencv import DualCameraOpenCV
 from camera_streaming.utils import crop_stereo_edges
