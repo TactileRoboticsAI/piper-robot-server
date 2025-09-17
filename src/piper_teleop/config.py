@@ -48,7 +48,14 @@ DEFAULT_CONFIG = {
             "cam_index_left": 8,
             "cam_index_right": 4,
             "cap_backend": cv2.CAP_V4L2,
-        }
+        },
+        "stereo_cam": {
+            "type": "stereo_cam",
+            "cam_index": 8,  # Optional, defaults to 8
+            "frame_width": 1280,  # Full concatenated width
+            "frame_height": 720,
+            "edge_crop_pixels": 0,  # Optional cropping
+        },
     },
 }
 

@@ -7,7 +7,7 @@ import cv2
 from dotenv import load_dotenv
 from tactile_teleop_sdk import TactileAPI
 
-from piper_teleop.robot_server.camera_streaming import DualCameraOpenCV
+from piper_teleop.robot_server.camera_streaming import DualCameraOpenCV, StereoCam
 
 # Load environment variables from the project root
 load_dotenv()
@@ -24,6 +24,8 @@ class CameraStreamer:
 
         if camera_config["type"] == "dual_camera_opencv":
             self.camera = DualCameraOpenCV(camera_config)
+        elif camera_config["type"] == "stereo_cam":
+            self.camera = StereoCam(camera_config)
         else:
             raise ValueError(f"Unsupported camera type: {camera_config['type']}")
 

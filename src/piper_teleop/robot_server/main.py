@@ -47,7 +47,7 @@ async def main():
     # Control flags
     parser.add_argument("--no-robot", action="store_true", help="Disable robot connection (visualization only)")
     parser.add_argument("--vis", action="store_true", help="Enable visualization")
-    parser.add_argument("--camera-type", default="dual_camera_opencv", help="Camera config")
+    parser.add_argument("--camera-type", default="stereo_cam", help="Camera config")
     parser.add_argument(
         "--log-level",
         default="info",
