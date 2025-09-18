@@ -43,11 +43,13 @@ DEFAULT_CONFIG = {
     "stereo_video": {
         "dual_camera_opencv": {
             "type": "dual_camera_opencv",
-            "edge_crop_pixels": 120,
-            "calibration_file": "src/piper_teleop/robot_server/camera_streaming/calibration/stereo_calibration_vr_20250903_112756.pkl",
-            "cam_index_left": 8,
-            "cam_index_right": 4,
+            "edge_crop_pixels": 60,
+            "calibration_file": "src/tactile_teleop/robot_server/camera_streaming/calibration/stereo_calibration_vr_20250903_112756.pkl",
+            "cam_index_left": 4,
+            "cam_index_right": 6,
             "cap_backend": cv2.CAP_V4L2,
+            "frame_width": 640,
+            "frame_height": 480,
         },
         "stereo_cam": {
             "type": "stereo_cam",
