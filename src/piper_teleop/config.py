@@ -44,7 +44,7 @@ DEFAULT_CONFIG = {
         "dual_camera_opencv": {
             "type": "dual_camera_opencv",
             "edge_crop_pixels": 60,
-            "calibration_file": "src/tactile_teleop/robot_server/camera_streaming/calibration/stereo_calibration_vr_20250903_112756.pkl",
+            "calibration_file": "src/piper_teleop/robot_server/camera_streaming/calibration/stereo_calibration_vr_20250804_145002.pkl",
             "cam_index_left": 4,
             "cam_index_right": 6,
             "cap_backend": cv2.CAP_V4L2,
@@ -53,10 +53,10 @@ DEFAULT_CONFIG = {
         },
         "stereo_cam": {
             "type": "stereo_cam",
-            "cam_index": 8,  # Optional, defaults to 8
+            "cam_index": 0,  # Optional, defaults to 8
             "frame_width": 1280,  # Full concatenated width
-            "frame_height": 720,
-            "edge_crop_pixels": 0,  # Optional cropping
+            "frame_height": 480,
+            "edge_crop_pixels": 60,  # Optional cropping
         },
     },
 }

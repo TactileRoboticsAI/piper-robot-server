@@ -17,7 +17,7 @@ class StereoCam(BaseCamera):
 
         # Frame dimensions for the full concatenated image
         self.full_frame_width = camera_config.get("frame_width", 1280)
-        self.frame_height = camera_config.get("frame_height", 720)
+        self.frame_height = camera_config.get("frame_height", 480)
 
         # Calculate individual frame width (split in half)
         self.frame_width = self.full_frame_width // 2
@@ -33,9 +33,10 @@ class StereoCam(BaseCamera):
 
         # Initialize stereo camera capture
         self.cap = cv2.VideoCapture(index=self.cam_index, apiPreference=self.cap_backend)
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.full_frame_width)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.frame_height)
-        self.cap.set(cv2.CAP_PROP_FPS, 30)
+        self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 3200)
+        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
+        self.cap.set(cv2.CAP_PROP_FPS, 60)
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
         if not self.cap.isOpened():
@@ -57,8 +58,9 @@ class StereoCam(BaseCamera):
         # Split the concatenated frame in the middle
         # Left half: frame[:, :self.frame_width]
         # Right half: frame[:, self.frame_width:]
-        frame_left = frame[:, : self.frame_width]
-        frame_right = frame[:, self.frame_width :]
+        mid = frame.shape[1] // 2
+        frame_left = frame[:, :mid]
+        frame_right = frame[:, mid:]
 
         # Convert BGR to RGB
         frame_rgb_left = cv2.cvtColor(frame_left, cv2.COLOR_BGR2RGB)
